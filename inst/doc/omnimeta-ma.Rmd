@@ -1,0 +1,392 @@
+---
+title: "전통적 메타분석 매뉴얼"
+subtitle: "자료 준비부터 해석과 논문 기재까지"
+author: "Jin Hyun Nam (Bio-Health Big Data Lab)"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+vignette: >
+  %\VignetteIndexEntry{전통적 메타분석 매뉴얼}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.align = "center", out.width = "100%")
+options(width = 125)
+registerS3method("knit_print", "ggplot", function(x, ...) {
+  f <- tempfile(fileext = ".png"); omnimeta::save_plot(x, f, dpi = 110); knitr::include_graphics(f)
+}, envir = asNamespace("knitr"))
+```
+
+```{css, echo = FALSE}
+body { max-width: 980px; }
+pre, pre code { white-space: pre-wrap; }
+h1 { margin-top: 1.8em; }
+```
+
+두 군을 직접 비교한 연구나 단일군 연구를 합치는 **전통적(pairwise) 메타분석**을 처음부터 끝까지 다룹니다. 2장이 기본 흐름이고, 3장부터는 outcome 유형별로 달라지는 점만 설명합니다.
+
+# 1. 시작하기
+
+## 세 줄 요약
+
+```{r, eval = FALSE}
+library(omnimeta)
+es  <- es_calc(bcg, "RR", study = study, e1 = tb_vac, n1 = n_vac, e2 = tb_ctl, n2 = n_ctl)  # 효과크기
+fit <- ma(es)                                                                               # 통합
+om_report(fit, "report.html")                                                               # 모든 표와 그림
+```
+
+```{r, include = FALSE}
+library(omnimeta)
+```
+
+## 내 자료 넣기
+
+엑셀에 **연구 하나를 한 줄**로 정리합니다. 열 이름은 자유이고, `es_calc()`에서 어느 열이 무엇인지 알려 주면 됩니다.
+
+| outcome | 필요한 열 | `es_calc()` 인자 |
+|---|---|---|
+| 이분형 (OR, RR, RD) | 두 군의 사건 수와 인원 | `e1, n1, e2, n2` |
+| 연속형 (MD, SMD) | 두 군의 평균, SD, 인원 | `m1, sd1, n1, m2, sd2, n2` |
+| 생존 (HR) | HR과 신뢰구간 (또는 다른 경로, 4장) | `est, lower, upper` |
+| 발생률 (IRR) | 두 군의 사건 수와 인년 | `e1, t1, e2, t2` |
+| 단일군 비율 | 사건 수와 인원 | `e1, n1` |
+| 상관 | r과 인원 | `r, n1` |
+
+**1번 군이 실험군, 2번 군이 대조군**입니다. 뒤바뀌면 효과의 방향이 반대로 나옵니다.
+
+입력 형식 예시 파일이 패키지에 들어 있습니다. 이 파일을 복사해 내용을 바꾸면 편합니다.
+
+```{r}
+list.files(system.file("extdata", package = "omnimeta"))
+d <- read.csv(system.file("extdata", "ma_binary.csv", package = "omnimeta"), fileEncoding = "UTF-8")
+head(d, 3)
+```
+
+엑셀 파일은 `openxlsx::read.xlsx("내파일.xlsx")`로 읽습니다.
+
+# 2. 기본 흐름: 이분형 자료
+
+BCG 백신의 결핵 예방 효과를 본 13개 시험입니다.
+
+## 2.1 효과크기 계산
+
+```{r}
+es <- es_calc(bcg, "RR", study = study, e1 = tb_vac, n1 = n_vac, e2 = tb_ctl, n2 = n_ctl)
+es
+```
+
+`yi`와 `sei`는 로그 척도의 효과와 표준오차이고, 오른쪽이 RR입니다. **논문의 값과 맞는지 여기서 먼저 확인하세요.** 자료 추출 오류를 잡기 가장 좋은 단계입니다.
+
+## 2.2 통합
+
+```{r}
+fit <- ma(es, labels = c("BCG", "No vaccine"), better = "lower")
+fit
+```
+
+- **공통효과(common effect)** 0.65: 모든 연구의 참 효과가 같다고 가정합니다.
+- **임의효과(random effects)** 0.49 (0.33~0.73): 연구마다 참 효과가 다르다고 보고 그 평균을 추정합니다.
+- **예측구간** 0.14~1.76: 새로운 환경에서 시험할 때 기대되는 참 효과의 범위입니다. 1을 포함하므로, 평균적으로는 효과가 있지만 **모든 환경에서 효과가 있다고 말할 수는 없습니다.**
+- **이질성** I² 92.1%, tau² 0.313: 연구 간 차이가 매우 큽니다. 공통효과 가정은 맞지 않으므로 임의효과를 주 결과로 삼습니다.
+
+모형은 I² 값을 보고 고르기보다, 연구들의 대상과 중재가 얼마나 비슷한지를 따져 **프로토콜에서 미리** 정하는 것이 원칙입니다.
+
+## 2.3 Forest plot
+
+```{r}
+plot_forest(fit, sort = "effect")
+```
+
+`sort`에는 `"effect"`, `"weight"`나 열 이름(예: `"year"`)을 쓸 수 있습니다. 아래쪽 라벨이 뒤집혀 보이면 `better`를 확인하세요.
+
+## 2.4 이질성의 원인: 하위군과 메타회귀
+
+```{r}
+sub <- ma(es, subgroup = "allocation")
+tab_subgroup(sub)
+```
+
+배정 방법에 따른 차이는 임의효과 검정에서 뚜렷하지 않습니다(p = 0.361). 공통효과 검정의 p < 0.001은 하위군 안의 이질성을 무시한 값이라 근거로 쓰면 안 됩니다. `alternate`는 연구가 2개뿐이라 구간이 0.02~20.85로 사실상 정보가 없습니다.
+
+```{r}
+reg <- ma(es, mods = ~ latitude)
+tab_metareg(reg)
+predict(reg, data.frame(latitude = c(13, 33, 55)))
+```
+
+위도가 1도 높아질 때마다 RR이 0.971배가 됩니다(p = 0.005). 위도 13도에서는 0.88, 55도에서는 0.26으로 예측되고, 연구 간 차이의 약 76%가 위도로 설명됩니다.
+
+```{r}
+plot_bubble(reg, "latitude", labels = TRUE)
+```
+
+메타회귀는 연구 단위의 관찰 분석이라 인과로 해석하지 않습니다. 공변량 하나에 연구 10개 정도가 필요하다는 것이 통상 기준입니다.
+
+## 2.5 민감도 분석
+
+```{r}
+tab_refits(leave_one_out(fit))
+plot_forest(cumulative(fit, order = "year"))
+```
+
+어느 연구를 빼도 RR은 0.45~0.53이고 구간이 모두 1보다 작아서, 결론이 한 연구에 좌우되지 않습니다. 누적 분석에서 두 번째 줄의 구간이 매우 넓은 것은 연구 2개로 계산한 Hartung-Knapp 구간이기 때문이며 오류가 아닙니다.
+
+`compare_methods(fit)`는 tau² 추정법과 신뢰구간 방법을 모두 바꿔 가며 비교하고, `plot_influence(fit)`와 `plot_baujat(fit)`는 영향력이 큰 연구를 찾아 줍니다.
+
+## 2.6 출판편향(소규모 연구 효과)
+
+```{r}
+plot_funnel(fit)
+bias_tests(fit)
+tab_bias_adjusted(fit)
+```
+
+이 자료는 **방법마다 결론이 갈리는** 좋은 예입니다. Egger 검정(p = 0.189)은 비대칭의 근거가 약하지만 Macaskill 검정(p = 0.001)은 강합니다. 보정 추정치도 0.52(trim-and-fill)부터 0.83(PET)까지 흩어집니다.
+
+- 비대칭은 출판편향만이 아니라 **이질성** 때문에도 생깁니다. 여기서는 위도가 유력한 이유입니다.
+- 검정은 프로토콜에서 하나를 정해 두고, 유의한 것만 골라 보고하지 않습니다.
+- 연구가 10개 미만이면 검정력이 낮아 권장되지 않습니다. 패키지가 주석으로 알려 줍니다.
+
+## 2.7 절대효과
+
+상대위험도만으로는 임상적 크기를 알기 어렵습니다. 대조군 위험도를 가정해 1,000명당 차이와 NNT로 바꿉니다.
+
+```{r}
+tab_absolute(fit, baseline = c(0.005, 0.02, 0.10))
+```
+
+같은 RR 0.49라도 결핵 위험이 0.5%인 집단에서는 NNT가 392명, 10%인 집단에서는 20명입니다.
+
+# 3. 연속형 자료
+
+뇌졸중 환자의 재원일수를 비교한 9개 연구입니다.
+
+```{r}
+md <- es_calc(stroke_los, "MD", study = study, m1 = m1, sd1 = sd1, n1 = n1, m2 = m2, sd2 = sd2, n2 = n2)
+fit_md <- ma(md, labels = c("Specialist", "Routine"))
+fit_md
+plot_forest(fit_md)
+```
+
+공통효과로는 -3.5일로 유의하지만 임의효과로는 -15.1일(-36.3~6.1)로 유의하지 않습니다. I²가 96.7%이므로 공통효과의 좁은 구간은 믿기 어렵습니다. 이런 자료는 통합값보다 **왜 연구마다 다른지**를 설명하는 것이 중요합니다.
+
+**어떤 measure를 쓸까**
+
+| 상황 | measure |
+|---|---|
+| 모든 연구가 같은 단위 | `MD` |
+| 척도가 서로 다름 (예: 우울 척도 여러 종) | `SMD` (Hedges' g) |
+| 양수이고 비율로 비교하는 것이 자연스러움 | `ROM` |
+
+SMD에서는 척도의 방향(높을수록 좋은지)을 연구 간에 맞춘 뒤 계산해야 합니다. 방향이 반대인 연구는 평균의 부호를 바꿔 넣습니다.
+
+**평균과 SD가 없을 때**
+
+```{r}
+mean_sd_from_quantiles(median = 12, q1 = 8, q3 = 18, n = 60)     # 중앙값과 사분위수
+sd_from_se(0.9, n = 60)                                          # 표준오차
+sd_from_ci(10.2, 13.8, n = 60)                                   # 평균의 신뢰구간
+sd_change(sd_base = 7, sd_final = 8, r = 0.5)                    # 변화량의 SD (상관 가정)
+combine_groups(n = c(30, 28), mean = c(11, 13), sd = c(6, 7))    # 두 군을 하나로
+```
+
+변환한 연구는 논문에 밝히고, 그 연구를 뺀 민감도 분석을 함께 제시하세요. 중앙값 변환은 분포가 심하게 치우치면 부정확합니다.
+
+# 4. 생존자료 (HR)
+
+아래는 **모의 자료**입니다.
+
+```{r}
+h <- read.csv(system.file("extdata", "ma_hazard_ratio_simulated.csv", package = "omnimeta"))
+hr <- es_calc(h, "HR", study = study, est = hr, lower = lower, upper = upper)
+fit_hr <- ma(hr, labels = c("Drug A", "Chemo"))
+fit_hr
+```
+
+`est`, `lower`, `upper`에는 HR을 **로그로 바꾸지 말고 그대로** 넣습니다. 로그값이라면 `te`와 `se`를 씁니다.
+
+논문마다 보고 형식이 달라도 한 표에 섞을 수 있습니다. 위에서부터 채울 수 있는 것을 씁니다.
+
+| 논문에 있는 것 | 인자 |
+|---|---|
+| HR과 신뢰구간 | `est, lower, upper` |
+| HR과 p값 | `est, pval` |
+| 로그순위 O-E와 분산 | `oe, v` |
+| p값과 군별 사건 수 | `pval, e1, e2, direction` |
+| 환자 단위 자료, KM 곡선 복원 자료 | `hr_from_ipd()` 결과의 `te, se` |
+
+```{r}
+if (requireNamespace("survival", quietly = TRUE)) {
+  lung <- transform(survival::lung, event = status - 1, group = ifelse(sex == 1, "Male", "Female"))
+  hr_from_ipd(lung, time = time, status = event, group = group, reference = "Female")
+}
+```
+
+`p_ph`는 비례위험 가정 검정의 p값입니다. 작으면 HR 하나로 요약하기 어려우므로 제한평균생존시간 차이(`RMSTD`)를 고려합니다.
+
+```{r}
+tab_absolute(fit_hr, baseline = 0.40)
+```
+
+HR의 절대효과에서 `baseline`은 관심 시점(예: 2년)의 대조군 누적 사건 확률입니다.
+
+# 5. 발생률 (사건 수와 인년)
+
+심방세동 환자의 뇌졸중 예방에서 와파린을 본 6개 시험입니다.
+
+```{r}
+irr <- es_calc(warfarin, "IRR", study = study, e1 = e1, t1 = t1, e2 = e2, t2 = t2)
+ma(irr, labels = c("Warfarin", "Control"))
+```
+
+뇌졸중 발생률이 64% 낮습니다(IRR 0.36, 0.26~0.50). tau²가 0으로 추정됐지만 연구가 6개뿐이라 **이질성이 없다는 증명은 아닙니다.** 이 불확실성은 10장의 베이지안 분석에서 더 솔직하게 드러납니다.
+
+# 6. 단일군 비율
+
+혈관연축 치료 후 호전된 비율을 본 14개 연구입니다.
+
+```{r}
+p <- es_calc(vasospasm, "PLO", study = study, e1 = events, n1 = n)
+fit_p <- ma(p)
+fit_p
+plot_forest(fit_p)
+```
+
+이 자료는 표본이 작고 100% 호전인 연구가 있어 변환 방법에 따라 결과가 달라집니다.
+
+```{r}
+ft <- ma(es_calc(vasospasm, "PFT", study = study, e1 = events, n1 = n))
+ex <- ma_bayes(p)                               # 이항분포를 그대로 쓰는 정확우도
+tab_summary(ft)
+tab_summary(ex)
+```
+
+로짓 변환은 0.76, Freeman-Tukey와 정확우도는 0.80입니다. 로짓은 100%인 연구에 연속성 보정을 넣으면서 값이 낮아집니다. 이런 자료에서는 보정이 필요 없는 **정확우도**를 권합니다.
+
+단일군 비율에는 "효과 없음"이라는 기준이 없으므로 p값과 출판편향 검정을 내지 않습니다.
+
+# 7. 상관계수
+
+성실성과 복약순응도의 상관을 본 16개 연구입니다.
+
+```{r}
+r <- es_calc(adherence, "ZCOR", study = study, r = r, n1 = n)
+ma(r)
+```
+
+통합 상관은 0.15 (0.08~0.22)로 작은 양의 상관입니다. 계산은 Fisher z로 하고 결과는 r로 되돌려 보여 줍니다.
+
+# 8. 희귀사건
+
+사건이 드물면 방법 선택이 결과를 바꿀 수 있습니다. 아래는 설명용으로 만든 자료입니다.
+
+```{r}
+rare <- data.frame(id = paste("Trial", 1:6), e1 = c(0, 1, 0, 2, 0, 3), n1 = c(120, 200, 90, 310, 75, 420),
+                   e2 = c(2, 3, 0, 5, 1, 6), n2 = c(118, 205, 92, 305, 80, 415))
+o <- es_calc(rare, "OR", study = id, e1 = e1, n1 = n1, e2 = e2, n2 = n2)
+fit_o <- ma(o)
+fit_o
+```
+
+두 가지를 자동으로 알려 줍니다.
+
+1. **양쪽 모두 사건이 0인 연구**는 OR에 정보를 주지 않아 제외합니다. 이런 연구를 살리려면 `RD`를 씁니다.
+2. **Hartung-Knapp 구간이 지나치게 좁습니다**(0.27~0.56). 연구 결과들이 우연히 너무 비슷하면 이런 일이 생깁니다. 보정하면 다음과 같습니다.
+
+```{r}
+ma(o, hk_adhoc = TRUE)
+```
+
+연속성 보정을 피하는 방법들과도 비교합니다.
+
+```{r, eval = requireNamespace("lme4", quietly = TRUE)}
+ma(o, pooling = "Peto")$common[, c("est", "lower", "upper")] |> exp()     # Peto
+ma(o, pooling = "MH")$common[, c("est", "lower", "upper")] |> exp()       # Mantel-Haenszel
+ma(o, pooling = "GLMM")$random[, c("est", "lower", "upper")] |> exp()     # 이항 GLMM
+```
+
+Peto 방법은 사건이 드물고 두 군의 크기가 비슷하며 효과가 크지 않을 때 적합합니다.
+
+# 9. 진단검사 정확도
+
+심부정맥혈전증 초음파 연구입니다. 민감도와 특이도를 함께 다루는 이변량 모형을 씁니다.
+
+```{r}
+dta <- ma_dta(dvt, tp = tp, fp = fp, fn = fn, tn = tn, study = study)
+tab_dta(dta, prevalence = c(0.1, 0.3))
+plot_sroc(dta)
+```
+
+전체 민감도 0.75는 성격이 다른 두 집단을 섞은 값입니다. 나누어 보면 차이가 큽니다.
+
+```{r}
+sapply(split(dvt, dvt$patients), function(x) {
+  f <- ma_dta(x, tp, fp, fn, tn, study)
+  c(sensitivity = f$sens[["est"]], specificity = f$spec[["est"]])
+}) |> round(2)
+```
+
+증상이 있는 환자에서는 민감도가 0.89지만 무증상 환자에서는 0.49입니다. 통합값 하나만 보고하면 오해를 낳습니다.
+
+# 10. 베이지안으로 하기
+
+같은 `es`를 그대로 넣습니다. JAGS나 Stan은 필요 없습니다.
+
+```{r}
+bay <- ma_bayes(irr, labels = c("Warfarin", "Control"))
+bay
+plot_posterior(bay)
+```
+
+5장의 빈도주의 구간은 0.26~0.50, 여기서는 0.23~0.55입니다. tau를 0으로 고정하지 않고 불확실성을 반영했기 때문입니다. "와파린이 유리할 확률이 99.9%"처럼 **확률로 직접 말할 수 있는 것**이 장점입니다.
+
+사전분포는 반드시 밝히고, 결론이 거기에 좌우되는지 확인합니다.
+
+```{r}
+prior_sensitivity(bay)
+tab_diagnostics(bay)
+```
+
+`Rhat`이 1.01 이하이고 `ESS`가 400 이상이면 표본추출이 안정적이라고 봅니다. 기준을 벗어나면 패키지가 경고하고, 그때는 `n_iter`와 `n_warmup`을 늘립니다.
+
+OR 자료에는 Turner 등(2012)의 경험적 사전분포를 쓸 수 있습니다.
+
+```{r}
+turner_prior("mortality", "pharma-control")
+```
+
+# 11. 저장과 보고
+
+```{r, eval = FALSE}
+om_report(fit, "report.html")                       # 모든 표와 그림을 한 파일로
+save_tables(all_tables(fit), "tables.docx")         # Word 표 (.xlsx .html .csv도 가능)
+save_plot(plot_forest(fit), "forest.pdf")           # 투고용 벡터 그림
+save_plot(plot_forest(fit), "forest.tiff", dpi = 600)
+all_plots(fit, folder = "figures", device = "png")  # 그림을 폴더에 한꺼번에
+```
+
+문헌선정 흐름도와 비뚤림위험 그림은 `plot_prisma()`, `plot_rob_traffic()`, `plot_rob_summary()`로 만듭니다.
+
+## 방법 기재 예문
+
+> We pooled log risk ratios with a random-effects model. The between-study variance was estimated by restricted maximum likelihood, and confidence intervals used the Hartung-Knapp method. We report 95% prediction intervals, I² and tau². Small-study effects were examined with a contour-enhanced funnel plot and Egger's test. Analyses used the R package omnimeta (version 0.1.2).
+
+## 결과 기재 예문
+
+> Thirteen trials were included. BCG vaccination reduced the risk of tuberculosis (RR 0.49, 95% CI 0.33 to 0.73), with substantial heterogeneity (I² = 92.1%, tau² = 0.313). The 95% prediction interval was 0.14 to 1.76. In meta-regression, the effect was larger at higher latitudes (p = 0.005), which accounted for about 76% of the between-study variance.
+
+# 12. 자주 겪는 문제
+
+| 증상 | 원인과 해결 |
+|---|---|
+| 효과 방향이 반대 | 1번 군에 대조군을 넣었습니다. `e1, n1`이 실험군입니다. |
+| `'est', 'lower' and 'upper' must be positive` | 로그값을 넣었습니다. 로그값은 `te, se`에 넣습니다. |
+| 연구 일부가 사라짐 | 출력 끝의 `Note`에 제외 이유가 나옵니다. |
+| 그림 글자가 겹침 | RStudio 창이 좁아서입니다. `save_plot()`으로 저장하면 정상입니다. |
+| 연구가 2~3개뿐 | Hartung-Knapp 구간이 매우 넓어집니다. 통합하지 않고 서술하거나, 정보가 있는 사전분포로 `ma_bayes()`를 쓰는 방법이 있습니다. |
+| 한 연구에 군이 3개 이상 | 대조군이 중복 계산되지 않도록 `combine_groups()`로 합치거나 네트워크메타분석(`vignette("omnimeta-nma")`)을 씁니다. |
+| 한 연구에서 결과가 여러 개 | 서로 독립이 아니므로 하나만 고릅니다. 다수준 모형은 아직 지원하지 않습니다. |

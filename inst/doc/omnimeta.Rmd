@@ -1,0 +1,182 @@
+---
+title: "omnimeta 사용 안내서"
+author: "Jin Hyun Nam (Bio-Health Big Data Lab)"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{omnimeta 사용 안내서}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", dpi = 110, fig.align = "center", out.width = "100%")
+library(omnimeta)
+options(width = 125)
+show_plot <- function(p) { f <- tempfile(fileext = ".png"); save_plot(p, f, dpi = 110); knitr::include_graphics(f) }
+```
+
+```{css, echo = FALSE}
+body { max-width: 980px; }
+pre, pre code { white-space: pre-wrap; }
+h1 { margin-top: 1.8em; }
+```
+
+모든 분석은 세 단계입니다. **데이터 객체 만들기 → 모형 적합 → 표와 그림**.
+
+| 단계 | 메타분석 | 네트워크메타분석 |
+|---|---|---|
+| 데이터 | `es_calc()` | `nma_data()`, `nma_data_contrast()` |
+| 빈도주의 | `ma()` | `nma()`, `nma_components()` |
+| 베이지안 | `ma_bayes()` | `nma_bayes()` |
+| 결과 | `tab_*()`, `plot_*()`, `all_tables()`, `all_plots()`, `om_report()` | 같음 |
+
+# 1. 메타분석
+
+여기서는 핵심만 다룹니다. outcome 유형별 예제, 결과 해석, 논문 기재 예문은 `vignette("omnimeta-ma")`에 있습니다.
+
+## 효과크기
+
+1번 군이 실험군, 2번 군이 대조군입니다.
+
+```{r}
+es <- es_calc(bcg, "RR", study = study, e1 = tb_vac, n1 = n_vac, e2 = tb_ctl, n2 = n_ctl)
+head(es[, c(".study", ".yi", ".sei")], 3)
+```
+
+생존자료는 논문마다 보고 형식이 다르므로 한 표 안에서 여러 경로를 섞어 쓸 수 있습니다.
+
+```{r}
+d <- data.frame(id = c("A", "B", "C"), hr = c(0.80, 0.70, NA), lo = c(0.60, NA, NA), hi = c(1.07, NA, NA),
+                p = c(NA, 0.03, NA), oe = c(NA, NA, -8.2), v = c(NA, NA, 30))
+es_calc(d, "HR", study = id, est = hr, lower = lo, upper = hi, pval = p, oe = oe, v = v)
+```
+
+중앙값과 사분위수만 있으면 `mean_sd_from_quantiles()`, 환자 단위 자료나 KM 곡선에서 복원한 자료가 있으면 `hr_from_ipd()`를 씁니다.
+
+## 빈도주의 모형
+
+```{r}
+fit <- ma(es, labels = c("BCG", "No vaccine"))
+fit
+```
+
+```{r, echo = FALSE}
+show_plot(plot_forest(fit, sort = "effect"))
+```
+
+하위군 분석과 메타회귀는 인자 하나로 처리합니다.
+
+```{r}
+tab_subgroup(ma(es, subgroup = "allocation"))
+reg <- ma(es, mods = ~ latitude)
+tab_metareg(reg)
+```
+
+```{r, echo = FALSE}
+show_plot(plot_bubble(reg, "latitude"))
+```
+
+## 민감도와 출판편향
+
+```{r}
+bias_tests(fit)
+tab_bias_adjusted(fit)
+```
+
+`compare_methods()`는 tau² 추정법과 신뢰구간 방법에 따라 결론이 달라지는지 한 표로 보여 줍니다.
+
+## 베이지안 모형
+
+```{r}
+bay <- ma_bayes(es, prior_tau = tau_prior("halfnormal", 0.5), likelihood = "normal")
+bay
+prior_sensitivity(bay)
+```
+
+기본값인 `likelihood = "auto"`는 OR, IRR, 단일군 비율·발생률에서 이항·포아송 정확우도를 씁니다. 이때는 연속성 보정이 필요 없습니다.
+
+# 2. 네트워크메타분석
+
+자세한 예제와 해석은 `vignette("omnimeta-nma")`에 있습니다.
+
+```{r}
+nd <- nma_data(smoking, study, treatment, "OR", event = quit, n = n,
+               reference = "No contact", better = "higher")
+tab_network(nd)
+```
+
+`better`는 값이 클수록 좋은지(`"higher"`) 작을수록 좋은지(`"lower"`) 정합니다. **순위 방향이 여기서 결정되므로 꼭 확인하세요.**
+
+```{r, echo = FALSE, out.width = "75%"}
+show_plot(plot_network(nd))
+```
+
+```{r}
+net <- nma(nd)
+bnt <- nma_bayes(nd, n_iter = 1500, n_warmup = 700)
+tab_league(net, bnt)
+tab_ranks(bnt)
+```
+
+아래 삼각은 빈도주의, 위 삼각은 베이지안 결과입니다.
+
+```{r, echo = FALSE}
+show_plot(plot_forest(net))
+```
+
+## 비일관성
+
+```{r}
+tab_inconsistency(net)
+tab_node_split(node_split(net))
+```
+
+베이지안에서는 `node_split(bnt)`와, 일관성 모형을 비일관성 모형(UME)과 비교하는 `compare_models(nd)`를 씁니다.
+
+## 근거의 기여도
+
+```{r, echo = FALSE}
+show_plot(plot_contributions(contributions(net)))
+```
+
+`plot_rob_contributions()`는 비뚤림위험 등급별 기여 비율을 보여 주므로 CINeMA 평가에 바로 쓸 수 있습니다.
+
+## HR처럼 비교 단위로 보고된 자료
+
+```{r}
+hd <- nma_data_contrast(hr_network, study, treat1, treat2, "HR", est = hr, lower = lower, upper = upper,
+                        reference = "Chemo")
+tab_reference(nma_bayes(hd))
+```
+
+3군 이상 시험은 모든 쌍별 비교를 넣는 것이 가장 정확합니다. 공통 대조군 대비 결과만 있으면 `se_ref`를 함께 주세요.
+
+# 3. 내보내기
+
+```{r, eval = FALSE}
+om_report(net, "report.html", rob = NULL)          # 모든 표·그림을 담은 HTML 한 파일
+save_tables(all_tables(net), "tables.docx")        # .xlsx .html .md .tex .csv도 가능
+save_plot(plot_forest(net), "forest.pdf")          # 내용에 맞는 크기로 저장
+all_plots(net, folder = "figures", device = "tiff")
+cat(jags_code(nd)$code)                            # 부록용 JAGS 코드
+```
+
+`save_plot()`은 그림마다 권장 크기를 기억합니다. RStudio 그림 창이 좁으면 forest plot의 글자가 겹쳐 보일 수 있는데, 저장본은 정상입니다.
+
+# 4. 함수 찾아보기
+
+| 목적 | 표 | 그림 |
+|---|---|---|
+| 통합 결과 | `tab_summary` `tab_studies` `tab_reference` `tab_league` | `plot_forest` `plot_league` |
+| 절대효과·근거요약 | `tab_absolute` `tab_sof` | |
+| 하위군·회귀 | `tab_subgroup` `tab_metareg` | `plot_bubble` `plot_nma_regression` `plot_transitivity` |
+| 민감도 | `compare_methods` `tab_refits` `tab_influence` `tab_nma_loo` `prior_sensitivity` | `plot_influence` `plot_baujat` `plot_gosh` `plot_tau2` |
+| 소규모연구효과 | `bias_tests` `tab_bias_adjusted` `failsafe_n` | `plot_funnel` `plot_doi` `plot_radial` |
+| 이질성·적합 | `tab_fit` `tab_deviance` `tab_diagnostics` | `plot_labbe` `plot_qq` `plot_drapery` `plot_leverage` `plot_devdev` |
+| 네트워크 구조 | `tab_network` `tab_treatments` `tab_designs` `tab_comparisons` | `plot_network` |
+| 순위 | `tab_ranks` `tab_rank_probs` | `plot_ranks` `plot_rank_heat` `plot_rank_scatter` |
+| 비일관성 | `tab_inconsistency` `tab_node_split` `tab_loops` | `plot_forest(node_split())` `plot_netheat` |
+| 기여도 | `tab_contributions` | `plot_contributions` `plot_direct_evidence` `plot_rob_contributions` |
+| 베이지안 | `bayes_factors` | `plot_posterior` `plot_trace` `plot_acf` |
+| 진단정확도 | `tab_dta` | `plot_sroc` `plot_fagan` |
+| 문헌선정·비뚤림위험 | | `plot_prisma` `plot_rob_traffic` `plot_rob_summary` |
