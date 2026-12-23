@@ -1,0 +1,21 @@
+theme: jekyll-theme-cayman
+title: omnimeta
+description: Unified Frequentist and Bayesian Meta-Analysis and Network Meta-Analysis
+show_downloads: true
+
+# Files behind the two download buttons (used in _layouts/default.html).
+# Change both names when a new version is placed in downloads/.
+download_zip: /downloads/omnimeta_0.1.2.zip
+download_tar: /downloads/omnimeta_0.1.2.tar.gz
+
+# Trailing slashes matter: a bare "R" would also exclude README.md.
+exclude:
+  - R/
+  - data/
+  - data-raw/
+  - inst/
+  - tests/
+  - vignettes/
+  - man/*.Rd
+  - DESCRIPTION
+  - NAMESPACE

@@ -1,0 +1,517 @@
+---
+title: "네트워크메타분석 매뉴얼"
+subtitle: "자료 준비부터 해석과 논문 기재까지"
+author: "Jin Hyun Nam (Bio-Health Big Data Lab)"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 2
+vignette: >
+  %\VignetteIndexEntry{네트워크메타분석 매뉴얼}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.align = "center", out.width = "100%")
+options(width = 125)
+registerS3method("knit_print", "ggplot", function(x, ...) {
+  f <- tempfile(fileext = ".png"); omnimeta::save_plot(x, f, dpi = 110); knitr::include_graphics(f)
+}, envir = asNamespace("knitr"))
+```
+
+```{css, echo = FALSE}
+body { max-width: 980px; }
+pre, pre code { white-space: pre-wrap; }
+h1 { margin-top: 1.8em; }
+```
+
+세 가지 이상의 치료를 직접근거와 간접근거를 합쳐 비교하는 **네트워크메타분석(NMA)**을 처음부터 끝까지 다룹니다. 2장이 기본 흐름이고, 3장부터는 자료 유형과 상황별로 달라지는 점을 설명합니다. 효과크기, 이질성, 예측구간 같은 기본 개념은 `vignette("omnimeta-ma")`에 있습니다.
+
+# 1. 시작하기
+
+## 네 줄 요약
+
+```{r, eval = FALSE}
+library(omnimeta)
+nd  <- nma_data(smoking, study, treatment, "OR", event = quit, n = n,
+                reference = "No contact", better = "higher")   # 자료
+fit <- nma(nd)                                                 # 빈도주의
+bay <- nma_bayes(nd)                                           # 베이지안
+om_report(fit, "report.html")                                  # 모든 표와 그림
+```
+
+```{r, include = FALSE}
+library(omnimeta)
+```
+
+## 내 자료 넣기
+
+자료 형식은 두 가지입니다.
+
+**(1) 군 단위**: 연구의 군 하나가 한 줄입니다. 3군 시험은 세 줄입니다. 가능하면 이 형식을 쓰세요.
+
+```{r}
+d <- read.csv(system.file("extdata", "nma_arm_binary.csv", package = "omnimeta"), fileEncoding = "UTF-8")
+d[3:7, ]
+```
+
+| outcome | measure | `nma_data()` 인자 |
+|---|---|---|
+| 이분형 | OR, RR, RD, ASD | `event, n` |
+| 연속형 | MD, SMD, ROM | `mean, sd, n` |
+| 발생률 | IRR, IRD | `event, time` |
+
+**(2) 비교 단위**: 비교 하나가 한 줄입니다. HR처럼 상대효과만 보고된 자료에 씁니다(4장).
+
+연구 하나가 한 줄인 넓은 형식이라면 먼저 바꿉니다.
+
+```{r}
+w <- data.frame(id = 1:2, t1 = c("A", "A"), t2 = c("B", "C"), t3 = c(NA, "D"),
+                r1 = c(3, 5), r2 = c(6, 4), r3 = c(NA, 7), n1 = c(50, 60), n2 = c(52, 61), n3 = c(NA, 59))
+arms_from_wide(w, "id", c("t1", "t2", "t3"), event = c("r1", "r2", "r3"), n = c("n1", "n2", "n3"))
+```
+
+**꼭 확인할 것 세 가지**
+
+1. **치료 이름이 정확히 같은지.** `Placebo`와 `placebo`는 서로 다른 치료로 취급됩니다.
+2. **`better`의 방향.** 금연 성공처럼 클수록 좋으면 `"higher"`, 사망처럼 작을수록 좋으면 `"lower"`입니다. 틀리면 **순위가 거꾸로** 나옵니다.
+3. **`reference`.** 결과를 읽기 쉬운 표준치료나 위약으로 정합니다. 기준을 바꿔도 치료 간 상대효과 추정은 같습니다.
+
+# 2. 기본 흐름: 이분형 자료
+
+금연 상담 네 가지를 비교한 24개 시험입니다.
+
+## 2.1 네트워크 살펴보기
+
+```{r}
+nd <- nma_data(smoking, study, treatment, "OR", event = quit, n = n,
+               reference = "No contact", better = "higher")
+tab_network(nd)
+tab_treatments(nd)
+```
+
+```{r}
+plot_network(nd)
+```
+
+선의 굵기와 숫자는 직접 비교한 연구 수, 원의 크기는 참여자 수입니다. 근거가 무처치와 개별상담 비교(15개 연구)에 몰려 있고, 집단상담과 자조는 연구가 6개씩뿐입니다. **이 불균형이 뒤에 나오는 순위의 불확실성으로 이어집니다.**
+
+## 2.2 이행성 가정 확인
+
+NMA는 비교마다 연구의 성격이 비슷해서, 어떤 환자든 네트워크의 어느 치료에나 배정될 수 있었다고 가정합니다(이행성). 이것은 **통계 검정보다 먼저 임상적으로** 판단할 문제입니다. 효과에 영향을 줄 만한 특성이 비교별로 고른지 봅니다.
+
+```{r}
+plot_transitivity(nd, "year")
+```
+
+연구 내에서 값이 같은 열(연도, 평균 나이, 중증도 등)은 자료에 넣어 두기만 하면 자동으로 쓸 수 있습니다. 비교마다 연구가 2~4개라면 그림만으로 안심할 수는 없습니다.
+
+## 2.3 모형 적합
+
+```{r}
+fit <- nma(nd)
+fit
+```
+
+- **임의효과** 결과를 봅니다. I²가 88.6%, tau²가 0.450으로 이질성이 커서 공통효과의 좁은 구간은 믿기 어렵습니다.
+- 무처치 대비 OR은 집단상담 2.38 (1.15~4.94), 개별상담 2.03 (1.39~2.98), 자조 1.49 (0.78~2.83)입니다.
+- 추정치는 집단상담이 더 크지만 **구간은 개별상담이 훨씬 좁습니다.** 연구 수의 차이입니다.
+
+```{r}
+plot_forest(fit)
+```
+
+주황색 선은 예측구간입니다. 세 치료 모두 1을 포함합니다. 평균적으로 효과가 있더라도 새로운 환경에서 효과가 있다고 장담할 수 없다는 뜻입니다.
+
+## 2.4 리그테이블
+
+```{r}
+tab_league(fit)
+```
+
+대각선에 치료가 **좋은 순서대로** 놓입니다.
+
+- **아래 삼각**(네트워크 추정치): 열 치료 대 행 치료입니다. 맨 아랫줄 첫 칸 2.38은 집단상담 대 무처치입니다.
+- **위 삼각**(직접근거만): 행 치료 대 열 치료입니다. 직접 비교한 연구가 없으면 `.`으로 나옵니다.
+
+어느 칸이든 "더 좋은 순위의 치료 대 더 낮은 순위의 치료"로 읽으면 됩니다. 활성 치료끼리의 비교(집단 대 개별 1.17, 0.59~2.34 등)는 모두 구간이 1을 포함해, **상담 방식 사이의 우열은 가릴 수 없습니다.**
+
+치료가 많으면 `plot_league(fit)`로 색을 입혀 보는 편이 낫습니다.
+
+## 2.5 순위
+
+```{r}
+tab_ranks(fit)
+```
+
+P-score는 다른 치료보다 나을 확률의 평균에 해당합니다(100이 최고). 집단상담이 84.7로 1위입니다. 그러나 앞서 본 것처럼 집단상담과 개별상담의 차이는 불확실합니다.
+
+- 순위는 **효과의 크기나 근거의 질을 말해 주지 않습니다.** 반드시 상대효과 및 구간과 함께 제시합니다.
+- POTH는 순위 전체가 얼마나 확실한지 0~1로 나타냅니다. 여기서는 0.70입니다.
+
+## 2.6 비일관성: 직접근거와 간접근거가 맞는가
+
+먼저 전체를 봅니다.
+
+```{r}
+tab_inconsistency(fit)
+```
+
+공통효과를 가정하면 설계 간 비일관성이 유의하지만(p = 0.033), 이질성을 반영한 **임의효과 검정에서는 그렇지 않습니다**(p = 0.643). 이질성이 큰 자료에서는 아래쪽 두 줄을 봅니다.
+
+다음으로 비교마다 나누어 봅니다.
+
+```{r}
+split <- node_split(fit)
+plot_forest(split)
+```
+
+모든 비교에서 직접근거와 간접근거의 차이가 뚜렷하지 않습니다(p = 0.25~0.93). 다만 구간이 매우 넓습니다. 예컨대 개별 대 집단상담은 직접 1.08, 간접 0.42로 점추정치가 꽤 다른데도 p = 0.251입니다. **"유의하지 않다"는 "일관성이 증명됐다"는 뜻이 아닙니다.**
+
+다군 시험의 불일치는 두 군에 똑같이 나눕니다(White 2015의 대칭 방식). 그래서 기준 치료를 바꿔도 값이 같습니다.
+
+`tab_loops(loop_inconsistency(fit))`는 닫힌 고리별 비일관성을, `plot_netheat(fit)`는 비일관성의 출처를 보여 줍니다(3장).
+
+## 2.7 어떤 연구가 결과를 만드는가
+
+```{r}
+cb <- contributions(fit)
+plot_contributions(cb)
+```
+
+집단상담 대 무처치 추정치(첫 줄)에서 두 치료를 직접 비교한 연구의 기여는 18%이고, 나머지는 간접근거입니다. 연구별 기여도는 `tab_contributions(cb, by = "study")`입니다.
+
+하나씩 빼 보는 민감도 분석도 합니다.
+
+```{r}
+loo <- tab_nma_loo(nma_leave_one_out(fit))
+loo[c(1, 2, 7), ]
+```
+
+`Reid 1974`를 빼면 tau²가 0.450에서 0.185로 크게 줄고 개별상담의 OR은 1.62가 됩니다. 결론의 방향은 같지만, 이 연구가 이질성의 상당 부분을 만들고 있으므로 본문에 밝힐 만합니다.
+
+## 2.8 소규모 연구 효과
+
+```{r}
+plot_funnel(fit, order = c("Group counselling", "Individual counselling", "Self-help", "No contact"))
+```
+
+비교마다 효과가 다르므로, 각 연구의 효과에서 그 비교의 통합값을 뺀 **비교보정 깔때기 그림**을 씁니다. `order`는 "작은 연구에서 과장될 것 같은 치료"부터 적습니다. 보통 새 치료를 앞에, 위약이나 표준치료를 뒤에 둡니다. 근거 있는 순서를 정할 수 없으면 이 그림은 해석하기 어렵습니다.
+
+## 2.9 절대효과와 근거요약표
+
+```{r}
+tab_sof(fit, baseline = 0.10,
+        certainty = c("Group counselling" = "Low", "Individual counselling" = "Moderate", "Self-help" = "Very low"))
+```
+
+무처치에서 10%가 금연에 성공한다면, 개별상담은 1,000명당 84명(33~149명)이 더 성공합니다. 위의 `certainty` 값은 **입력 방법을 보이기 위한 예시**이며 실제 평가가 아닙니다(11장).
+
+# 3. 연속형 자료와 큰 네트워크
+
+혈당강하제 10종의 HbA1c 변화를 본 26개 시험입니다. HbA1c는 낮을수록 좋으므로 `better = "lower"`입니다.
+
+```{r}
+dm <- nma_data(diabetes, study, treatment, "MD", mean = mean, sd = sd, n = n,
+               reference = "Placebo", better = "lower")
+fit_dm <- nma(dm)
+plot_network(dm)
+plot_forest(fit_dm)
+```
+
+상위 세 약(rosiglitazone, metformin, pioglitazone)은 위약보다 1.1~1.2%p 낮추지만 서로 간의 차이는 0.1%p 안팎이고 구간이 모두 0을 포함합니다. **1위라는 순위만 강조하면 안 되는** 전형적인 경우입니다.
+
+`Direct studies`가 0인 sulfonylurea는 위약과 직접 비교한 연구가 없어 전적으로 간접근거입니다.
+
+**비일관성의 출처 찾기**
+
+```{r}
+tab_inconsistency(fit_dm)
+plot_netheat(fit_dm)
+```
+
+공통효과로는 비일관성이 유의하지만(p = 0.002) 임의효과에서는 사라집니다(p = 0.943). Net heat plot에서 짙은 색은 sulfonylurea가 포함된 두 설계에 모입니다. 실제로 이 설계 중 하나를 떼어 내면 설계 간 Q가 22.5에서 7 안팎으로 떨어집니다.
+
+```{r}
+subset(nma_inconsistency(fit_dm)$detach, Q < 10)
+```
+
+이런 설계를 발견하면 자료 추출 오류, 용량, 추적 기간, 대상 환자의 차이를 먼저 확인합니다. **비일관성을 만든다는 이유만으로 연구를 빼지는 않습니다.**
+
+# 4. 생존자료 (HR)와 다군 시험
+
+아래는 **모의 자료**입니다. 비교 하나가 한 줄입니다.
+
+```{r}
+h <- read.csv(system.file("extdata", "nma_contrast_hr_simulated.csv", package = "omnimeta"))
+tail(h, 4)
+```
+
+`Trial 17`은 3군 시험이라 세 줄입니다. 효과는 `treat1` 대 `treat2`이고, HR은 로그로 바꾸지 말고 그대로 넣습니다.
+
+```{r}
+hd <- nma_data_contrast(h, study, treat1, treat2, "HR", est = hr, lower = lower, upper = upper,
+                        n1 = n1, n2 = n2, reference = "Chemo", better = "lower")
+fit_hr <- nma(hd)
+tab_league(fit_hr)
+```
+
+**다군 시험 입력법**
+
+| 논문에 있는 것 | 입력 |
+|---|---|
+| 모든 쌍별 비교의 HR | 쌍마다 한 줄 (3군이면 3줄, 4군이면 6줄). 가장 정확합니다. |
+| 공통 대조군 대비 HR만 | 비교마다 한 줄 + `se_ref`에 대조군의 표준오차 |
+| `se_ref`도 모름 | 대략값으로 계산하고 경고합니다. 민감도 분석이 필요합니다. |
+
+HR의 `se_ref`는 대조군 사건 수가 E일 때 대략 `1 / sqrt(E)`입니다.
+
+3군 시험을 서로 독립인 2군 시험 세 개처럼 넣으면(연구 이름을 다르게 적으면) 같은 환자가 중복 계산됩니다. **연구 이름을 반드시 같게** 적으세요.
+
+**여러 비교를 검정할 때의 함정**
+
+```{r}
+s <- node_split(fit_hr)
+tab_node_split(s)[, c("Comparison", "Direct", "Indirect", "p")]
+```
+
+9개 비교 중 3개가 p < 0.05입니다. 그런데 이 자료는 **비일관성이 없도록 만든 모의 자료**이고, 전체 검정도 유의하지 않습니다(임의효과 p = 0.350). 서로 얽혀 있는 비교를 여러 번 검정하면 우연히 이런 결과가 나옵니다. 전체 검정과 비교별 결과를 함께 보고, 효과 차이의 크기와 임상적 이유를 따져야 합니다.
+
+# 5. 베이지안 NMA
+
+같은 `nd`를 그대로 넣습니다. JAGS나 Stan은 필요 없습니다. 군 단위 OR, RR, IRR 자료는 이항·포아송 우도를 그대로 쓰므로 **연속성 보정이 없습니다.**
+
+## 5.1 모형 비교
+
+```{r}
+cm <- compare_models(nd)
+cm
+```
+
+DIC는 작을수록 좋고, 3~5 이내의 차이는 의미를 두지 않습니다.
+
+- **임의효과 대 공통효과**: 98.1 대 293.7로 임의효과가 압도적으로 낫습니다. 임의효과의 Dbar 54.6은 자료점 50개와 비슷해 적합도 좋습니다.
+- **일관성 대 비일관성(UME)**: 98.1 대 98.6으로 차이가 없습니다. 비일관성을 허용해도 나아지지 않으므로 일관성 모형을 씁니다.
+
+```{r}
+plot_devdev(cm)
+```
+
+대각선 아래로 크게 떨어진 점은 일관성 가정에서 잘 맞지 않는 군입니다. UME 모형은 다군 시험에서 기준군 선택의 영향을 조금 받습니다.
+
+## 5.2 결과
+
+```{r}
+bay <- nma_bayes(nd)
+bay
+tab_ranks(bay)
+plot_ranks(bay, "rankogram")
+```
+
+SUCRA는 P-score와 같은 척도입니다. 집단상담이 1위일 확률은 0.71이지만 순위의 95% 신용구간은 1~3위입니다. **"1위일 확률"만 보고 고르면 연구가 적은 치료가 유리해지는 경향**이 있으니 SUCRA와 구간을 함께 봅니다.
+
+사후표본으로 원하는 확률을 직접 계산할 수도 있습니다.
+
+```{r}
+d <- bay$draws$d                                                        # 무처치 대비 log OR
+mean(d[, "Group counselling"] > d[, "Individual counselling"])          # 집단이 개별보다 나을 확률
+mean(exp(d[, "Group counselling"]) > 1.25)                              # OR이 1.25보다 클 확률
+```
+
+빈도주의와 베이지안 결과를 한 표에 담을 수 있습니다.
+
+```{r}
+tab_league(fit, bay)
+```
+
+이 자료에서 베이지안의 OR이 조금 더 큽니다(집단상담 2.91 대 2.38). 사건이 0이거나 매우 적은 군이 있어, 연속성 보정과 정규근사를 쓰는 역분산 방식과 정확우도의 차이가 드러난 것으로 볼 수 있습니다. 빈도주의에서도 정확우도를 쓰면 가까워집니다(8장).
+
+## 5.3 수렴과 사전분포
+
+```{r}
+tab_diagnostics(bay)
+plot_trace(bay)
+```
+
+`Rhat` 1.01 이하, `ESS` 400 이상이면 안정적입니다. 기준을 벗어나면 경고가 나오고, 그때는 `n_iter`와 `n_warmup`을 늘립니다. MD나 HR처럼 정규우도를 쓰는 자료는 독립표본을 바로 뽑으므로 이 점검이 필요 없습니다.
+
+```{r}
+prior_sensitivity(bay)
+```
+
+tau의 사전분포를 바꿔도 결론이 같습니다. 연구가 적은 네트워크에서는 이 표가 특히 중요합니다.
+
+## 5.4 노드분할과 코드 제출
+
+```{r, eval = FALSE}
+node_split(bay)          # 비교마다 모형을 다시 적합하므로 시간이 걸립니다
+jags_code(nd)$code       # 부록에 넣을 JAGS 코드
+```
+
+JAGS가 설치돼 있으면 `nma_bayes(nd, engine = "jags")`로 같은 모형을 돌려 확인할 수 있습니다.
+
+# 6. 메타회귀와 하위군
+
+이질성이나 비일관성의 원인을 연구 특성으로 설명해 봅니다.
+
+```{r}
+reg <- nma(hd, covariate = "median_age")
+tab_metareg(reg)
+```
+
+나이가 1세 많을수록 기준 치료 대비 HR이 1.026배가 되고 p = 0.013입니다. **하지만 이 모의 자료에는 나이의 효과가 없습니다.** 우연히 나온 결과입니다. 연구 수가 적은 메타회귀가 얼마나 쉽게 속이는지 보여 주는 예로 기억해 두세요. 공변량은 프로토콜에서 미리 정하고, 탐색적 분석이라고 밝힙니다.
+
+- `interaction = "common"`(기본)은 모든 치료에 같은 계수를, `"separate"`는 치료마다 다른 계수를 둡니다. 연구가 적으면 `"common"`을 씁니다.
+- 상대효과는 공변량이 평균일 때의 값입니다.
+- `plot_nma_regression(reg)`로 공변량에 따른 효과 변화를 그립니다.
+
+하위군이나 민감도 분석은 네트워크 일부만 골라 다시 적합합니다.
+
+```{r}
+recent <- nma(nma_subset(nd, studies = year >= 1985))
+tab_reference(recent)
+```
+
+# 7. 병용요법: 성분 NMA
+
+`A + B`처럼 성분을 더한 치료가 있으면, 병용 효과를 각 성분 효과의 합으로 보는 가법모형을 쓸 수 있습니다. 우울증 치료 93개 시험입니다.
+
+```{r}
+dp <- nma_data(depression, study, treatment, "OR", event = responders, n = n,
+               reference = "UC", better = "higher")
+cn <- nma_components(dp, inactive = "Placebo")
+plot_forest(cn)
+tab_components(cn)
+```
+
+각 값은 그 성분을 **추가했을 때**의 OR입니다. 가법성 검정은 p = 0.083으로 가정을 뚜렷이 반박하지는 않지만, 검정력이 낮아 안심할 정도는 아닙니다.
+
+두 모형은 병용요법에서 크게 갈립니다.
+
+```{r}
+combo <- "Face-to-face CBT + SSRI"
+std <- nma(dp)$random
+round(exp(c(standard = std$TE[combo, "UC"], lower = std$lower[combo, "UC"], upper = std$upper[combo, "UC"])), 1)
+add <- subset(cn$random$trt, treatment == combo)
+round(exp(c(additive = add$est, lower = add$lower, upper = add$upper)), 1)
+subset(depression, study %in% study[treatment == combo])
+```
+
+표준 NMA에서 OR이 26.6인 것은 34명짜리 연구 하나에 의존한 결과입니다. 가법모형은 두 성분에 관한 다른 연구들의 정보를 빌려 3.1로 추정합니다. 어느 쪽을 믿을지는 **두 치료가 정말 더해지는지**에 대한 임상적 판단에 달려 있습니다.
+
+# 8. 희귀사건과 정확우도
+
+사건이 0인 군이 있으면 연속성 보정이 결과를 바꿀 수 있습니다. 이항 혼합모형(GLMM)은 보정 없이 계산합니다.
+
+```{r, eval = requireNamespace("lme4", quietly = TRUE)}
+nma(nd, pooling = "GLMM")
+```
+
+집단상담의 OR이 2.38에서 2.74로 바뀌어 베이지안 결과(2.91)에 가까워집니다. 사건이 드문 자료에서는 GLMM이나 베이지안을 주 분석으로 삼는 것이 좋습니다.
+
+모든 군에서 사건이 0인 연구는 OR 분석에서 제외되고 그 사실이 `Note`에 나옵니다.
+
+# 9. 끊어진 네트워크
+
+공통 치료로 이어지지 않은 부분이 있으면 비교할 수 없으므로 중단하고 이유를 알려 줍니다.
+
+```{r, error = TRUE}
+x <- data.frame(s = c(1, 1, 2, 2, 3, 3), t = c("A", "B", "B", "A", "C", "D"), e = c(5, 9, 7, 4, 6, 8), n = 50)
+bad <- nma_data(x, s, t, "OR", event = e, n = n)
+nma(bad)
+```
+
+가장 흔한 원인은 **치료 이름의 철자 차이**입니다. 이름이 맞다면 `nma_subset(bad, treatments = c("A", "B"))`로 나누어 분석하거나, 공통 성분이 있을 때 7장의 성분모형을 씁니다.
+
+# 10. 효과와 안전성을 함께 보기
+
+두 결과를 각각 분석한 뒤 한 표나 한 그림에 담습니다. 이상반응 자료는 설명용 **모의 자료**입니다.
+
+```{r}
+set.seed(11)
+arms <- unique(rbind(data.frame(study = h$study, treat = h$treat1, n = h$n1),
+                     data.frame(study = h$study, treat = h$treat2, n = h$n2)))
+arms <- arms[order(arms$study, arms$treat), ]
+risk <- c("Chemo" = 0.30, "Drug A" = 0.22, "Drug B" = 0.25, "Drug C" = 0.38, "Drug A + B" = 0.45)
+arms$ae <- rbinom(nrow(arms), arms$n, risk[arms$treat])
+fit_ae <- nma(nma_data(arms, study, treat, "OR", event = ae, n = n, reference = "Chemo", better = "lower"))
+
+tab_league(fit_hr, fit_ae)
+plot_rank_scatter(list(Survival = fit_hr, Safety = fit_ae))
+```
+
+리그테이블의 아래 삼각은 생존(HR), 위 삼각은 이상반응(OR)입니다. 생존에서 1위인 병용요법이 이상반응에서는 가장 나쁩니다. 한 결과의 순위만 보고 권고하면 안 되는 이유입니다. 결과가 셋 이상이면 `plot_rank_heat()`를 씁니다.
+
+# 11. 근거의 확실성 (CINeMA, GRADE)
+
+확실성 등급은 판단이 필요하므로 패키지가 자동으로 매기지 않습니다. 대신 영역마다 필요한 재료를 만듭니다.
+
+| CINeMA 영역 | 볼 것 |
+|---|---|
+| 연구 내 비뚤림 | `plot_rob_contributions()` |
+| 보고 비뚤림 | `plot_funnel()` |
+| 비직접성 | `plot_transitivity()`와 임상적 판단 |
+| 부정확성 | `tab_league()`의 구간과 임상적으로 의미 있는 차이 |
+| 이질성 | `tab_reference()`의 신뢰구간과 예측구간 비교 |
+| 비일관성 | `tab_node_split()`, `tab_inconsistency()` |
+
+비뚤림위험은 연구 이름이 붙은 벡터로 넣습니다. 아래 등급은 **무작위로 만든 예시**입니다.
+
+```{r}
+set.seed(3)
+rob <- setNames(sample(c("Low", "Some concerns", "High"), 24, replace = TRUE, prob = c(.5, .3, .2)), names(nd$studies))
+plot_rob_contributions(cb, rob)
+```
+
+판정한 등급은 `tab_sof(fit, certainty = ...)`에 넣으면 근거요약표에 들어갑니다(2.9절).
+
+# 12. 저장과 보고
+
+```{r, eval = FALSE}
+om_report(fit, "report.html")                       # 모든 표와 그림을 한 파일로
+save_tables(tab_league(fit), "league.docx")         # Word 표 (.xlsx .html .csv도 가능)
+save_plot(plot_network(nd), "network.pdf")          # 투고용 벡터 그림
+all_plots(fit, folder = "figures", device = "png")  # 그림을 폴더에 한꺼번에
+```
+
+## 논문에 넣을 것 (PRISMA-NMA 기준)
+
+| 항목 | 본문 또는 부록 |
+|---|---|
+| 네트워크 그림과 구조 설명 | `plot_network()`, `tab_network()` |
+| 이행성 평가 | `plot_transitivity()` |
+| 상대효과와 불확실성 | `plot_forest()`, `tab_league()` |
+| 이질성과 비일관성 | `tab_inconsistency()`, `plot_forest(node_split())` |
+| 순위 (상대효과와 함께) | `tab_ranks()` |
+| 베이지안: 사전분포, 수렴, 모형 적합 | `tab_diagnostics()`, `compare_models()`, `prior_sensitivity()`, `jags_code()` |
+| 기여도와 근거의 확실성 | `plot_contributions()`, `tab_sof()` |
+
+## 방법 기재 예문
+
+빈도주의:
+
+> We performed a contrast-based random-effects network meta-analysis using generalised least squares, accounting for correlations in multi-arm trials. A common between-study variance was estimated by restricted maximum likelihood. Global inconsistency was assessed with the design-by-treatment interaction model and local inconsistency with symmetric side-splitting. Treatments were ranked by P-scores. Analyses used the R package omnimeta (version 0.1.2).
+
+베이지안:
+
+> We fitted a Bayesian random-effects network meta-analysis with a binomial likelihood and logit link. Relative effects had normal(0, 10²) priors and the between-study standard deviation a half-normal(1) prior. Posterior samples came from four Hamiltonian Monte Carlo chains with 2,500 iterations each after 1,000 warm-up iterations; convergence was judged by R-hat and effective sample size. Consistency was assessed by comparing the deviance information criterion with that of an unrelated mean effects model.
+
+## 결과 기재 예문
+
+> Twenty-four trials (16,740 participants) compared four interventions. Compared with no contact, group counselling (OR 2.38, 95% CI 1.15 to 4.94) and individual counselling (OR 2.03, 95% CI 1.39 to 2.98) increased smoking cessation; the effect of self-help was uncertain (OR 1.49, 95% CI 0.78 to 2.83). Differences between active interventions were imprecise. Heterogeneity was substantial (tau² = 0.450), and prediction intervals for all comparisons with no contact included no effect. There was no clear evidence of inconsistency (design-by-treatment interaction p = 0.64), although the test had limited power.
+
+# 13. 자주 겪는 문제
+
+| 증상 | 원인과 해결 |
+|---|---|
+| 순위가 거꾸로 | `better`를 확인합니다. |
+| `The network is disconnected` | 치료 이름의 철자를 먼저 확인합니다(9장). |
+| 치료 수가 예상보다 많음 | 대소문자나 용량 표기 차이입니다. `tab_treatments(nd)`로 확인합니다. |
+| `nothing to split` | 독립적인 간접근거가 있는 비교가 없습니다. 별 모양 네트워크에서는 비일관성을 검정할 수 없고, 이행성 평가에 의존해야 합니다. |
+| 한 연구에 같은 치료가 두 군 (용량 차이 등) | 이름이 같으면 자동으로 합치고 `Note`로 알립니다. 따로 보려면 이름을 다르게 적습니다. |
+| 3군 시험에서 `not compatible with each other` | 세 비교의 표준오차가 서로 맞지 않습니다. 추출값을 확인합니다. |
+| netmeta, gemtc와 노드분할 값이 조금 다름 | 다군 시험의 비일관성을 배분하는 방식이 다릅니다(2.6절). 다른 추정치는 일치해야 합니다. |
+| 베이지안 적합이 느림 | 노드분할과 모형 비교는 여러 번 적합합니다. `n_iter`를 줄여 시험한 뒤 최종 분석에서 늘립니다. |
+
+**아직 지원하지 않는 것**: 비례위험을 가정하지 않는 생존 NMA, 용량반응 NMA, 기저위험 메타회귀, 환자 단위 자료와 집계 자료를 섞는 NMA.

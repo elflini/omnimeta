@@ -1,0 +1,27 @@
+Package: omnimeta
+Title: Unified Frequentist and Bayesian Meta-Analysis and Network Meta-Analysis
+Version: 0.1.2
+Date: 2026-12-23
+Authors@R: person(c("Jin", "Hyun"), "Nam", email = "elflini@users.noreply.github.com", role = c("aut", "cre"),
+    comment = "Bio-Health Big Data Lab")
+Description: One interface for pairwise and network meta-analysis in both the frequentist and the
+    Bayesian framework. Handles binary, continuous, person-time, time-to-event, single-arm,
+    correlation and generic outcomes. Provides common- and random-effects models, meta-regression,
+    small-study tests, inconsistency assessment, node-splitting, treatment ranking, contribution
+    matrices, component network models and diagnostic test accuracy models, together with
+    publication tables and figures. Bayesian models run without external samplers; 'JAGS' is
+    optional.
+License: GPL (>= 3)
+URL: https://elflini.github.io/omnimeta/, https://github.com/elflini/omnimeta
+BugReports: https://github.com/elflini/omnimeta/issues
+Encoding: UTF-8
+Language: en-GB
+LazyData: true
+Depends: R (>= 4.1.0)
+Imports: ggplot2 (>= 3.4.0), grDevices, methods, stats, utils
+Suggests: flextable, knitr, lme4, Matrix, meta, metafor, netmeta, officer, openxlsx, rjags, rmarkdown,
+    survival, testthat (>= 3.0.0)
+SystemRequirements: JAGS (optional, only for engine = "jags")
+Config/testthat/edition: 3
+VignetteBuilder: knitr
+Config/roxygen2/version: 8.1.0
