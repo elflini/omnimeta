@@ -1,0 +1,10 @@
+^data-raw$
+^LICENSE\.md$
+^README\.ko\.md$
+^\.git
+^_config\.yml$
+^_layouts$
+^_site$
+^manual$
+^examples$
+^downloads$
