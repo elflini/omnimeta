@@ -32,7 +32,7 @@ h1 { margin-top: 1.8em; }
 
 # 1. 메타분석
 
-여기서는 핵심만 다룹니다. outcome 유형별 예제, 결과 해석, 논문 기재 예문은 `vignette("omnimeta-ma")`에 있습니다.
+여기서는 핵심만 다룹니다. 모든 함수의 목록과 사용법은 `om_manual()`로 열 수 있습니다. outcome 유형별 예제, 결과 해석, 논문 기재 예문은 `vignette("omnimeta-ma")`에 있습니다.
 
 ## 효과크기
 

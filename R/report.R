@@ -66,3 +66,23 @@ om_report <- function(fit, file = "omnimeta-report.html", title = NULL, node_spl
   h <- c("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>", .html_esc(title), "</title><style>", .css, "</style></head><body><h1>", .html_esc(title), "</h1><p class=\"mt\">omnimeta ", as.character(utils::packageVersion("omnimeta")), ", ", R.version.string, ", ", format(Sys.Date()), "</p><nav><a href=\"#model\">Model</a><a href=\"#tables\">Tables</a><a href=\"#figures\">Figures</a></nav><h2 id=\"model\">Model</h2><pre>", .html_esc(md), "</pre><h2 id=\"tables\">Tables</h2>", tb, "<h2 id=\"figures\">Figures</h2>", fg, if (!is.null(jc)) c("<h2>JAGS code of the equivalent model</h2><pre>", .html_esc(jc), "</pre>"), if (length(sk)) c("<h2>Not applicable to these data</h2><ul>", sprintf("<li>%s: %s</li>", .html_esc(gsub("_", " ", names(sk))), .html_esc(unlist(sk))), "</ul>"), "</body></html>")
   writeLines(enc2utf8(paste(h, collapse = "")), file, useBytes = TRUE); invisible(file)
 }
+
+#' Open a manual
+#'
+#' Opens one of the manuals that come with the package. The function manual (in Korean) lists every function on one page, with search,
+#' arguments, examples and their output. It works without an internet connection.
+#'
+#' @param which `"functions"` (all functions), `"ma"` (pairwise meta-analysis), `"nma"` (network meta-analysis) or `"overview"`.
+#' @param browse Open the manual in the web browser?
+#' @return The path of the HTML file, invisibly.
+#' @examples
+#' om_manual(browse = FALSE)
+#' if (interactive()) om_manual()
+#' @export
+om_manual <- function(which = c("functions", "ma", "nma", "overview"), browse = TRUE) {
+  which <- match.arg(which)
+  f <- if (which == "functions") system.file("manual", "omnimeta-functions.html", package = "omnimeta")
+    else system.file("doc", c(ma = "omnimeta-ma.html", nma = "omnimeta-nma.html", overview = "omnimeta.html")[[which]], package = "omnimeta")
+  if (!nzchar(f)) .stopf("This manual is not part of the installed package. Read it at https://elflini.github.io/omnimeta/.")
+  if (browse) utils::browseURL(paste0("file://", if (.Platform$OS.type == "windows") "/", utils::URLencode(normalizePath(f, "/")))); invisible(f)
+}

@@ -55,7 +55,7 @@ es_calc <- function(data = NULL, measure, study = NULL,
                     te = NULL, se = NULL, est = NULL, lower = NULL, upper = NULL,
                     pval = NULL, oe = NULL, v = NULL, direction = NULL,
                     ci_level = 0.95, cc = 0.5, keep_double_zero = FALSE) {
-  measure <- toupper(measure); mi <- .minfo(measure)
+  .need_level(ci_level, "ci_level"); measure <- toupper(measure); mi <- .minfo(measure)
   env <- parent.frame(); mc <- match.call()
   a <- list()
   for (nm in c("study", "e1", "n1", "e2", "n2", "m1", "sd1", "m2", "sd2", "t1", "t2", "r",
@@ -309,8 +309,10 @@ NULL
 sd_from_se <- function(se, n) se * sqrt(n)
 #' @rdname sd_conversions
 #' @export
-sd_from_ci <- function(lower, upper, n, level = 0.95)
+sd_from_ci <- function(lower, upper, n, level = 0.95) {
+  .need_level(level)
   sqrt(n) * (upper - lower) / (2 * stats::qt(1 - (1 - level) / 2, n - 1))
+}
 #' @rdname sd_conversions
 #' @export
 sd_change <- function(sd_base, sd_final, r = 0.5)
@@ -339,13 +341,17 @@ combine_groups <- function(n, mean, sd) {
 NULL
 #' @rdname measure_conversions
 #' @export
-or_to_rr <- function(or, p0) or / (1 - p0 + p0 * or)
+or_to_rr <- function(or, p0) { .need_risk(p0); or / (1 - p0 + p0 * or) }
 #' @rdname measure_conversions
 #' @export
-rr_to_or <- function(rr, p0) rr * (1 - p0) / (1 - rr * p0)
+rr_to_or <- function(rr, p0) {
+  .need_risk(p0); r <- rr * (1 - p0) / (1 - rr * p0)
+  if (any(bad <- !is.na(r) & rr * p0 >= 1)) { r[bad] <- NaN; .warnf("NaN returned where 'rr' times 'p0' is 1 or more: no odds ratio corresponds to that risk.") }
+  r
+}
 #' @rdname measure_conversions
 #' @export
-hr_to_rr <- function(hr, p0) (1 - (1 - p0)^hr) / p0
+hr_to_rr <- function(hr, p0) { .need_risk(p0); (1 - (1 - p0)^hr) / p0 }
 #' @rdname measure_conversions
 #' @export
 smd_to_logor <- function(smd, se = NULL) {

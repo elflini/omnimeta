@@ -43,6 +43,7 @@ utils::globalVariables(c("x", "y", "xend", "yend", "lab", "est", "lower", "upper
 #' save_plot(p, tempfile(fileext = ".pdf"))
 #' @export
 save_plot <- function(p, file, width = NULL, height = NULL, dpi = 300, ...) {
+  if (length(intersect(class(p), names(.makers)))) .stopf("'p' must be a plot, e.g. plot_forest(fit).")
   s <- attr(p, "om_size") %||% c(width = 7, height = 5); a <- list(filename = file, plot = p, width = width %||% s[["width"]], height = height %||% s[["height"]], dpi = dpi, bg = "white", limitsize = FALSE, ...)
   if (grepl("\\.pdf$", file, ignore.case = TRUE) && isTRUE(capabilities("cairo")) && is.null(a$device)) a$device <- grDevices::cairo_pdf
   do.call(ggplot2::ggsave, a); invisible(file)
@@ -111,6 +112,10 @@ save_plot <- function(p, file, width = NULL, height = NULL, dpi = 300, ...) {
 #' plot_forest(nma(nd), reference = "No contact")
 #' @export
 plot_forest <- function(x, ...) UseMethod("plot_forest")
+
+#' @export
+plot_forest.default <- function(x, ...) .stopf("plot_forest() needs a fitted model or the result of an analysis such as leave_one_out() or node_split()%s.",
+  if (inherits(x, "om_es")) ". Fit the effect sizes with ma() first" else if (inherits(x, "om_nd")) ". Fit the network data with nma() first" else "")
 
 .fr <- function(kind, est = NA, lower = NA, upper = NA, w = NA) data.frame(kind = kind, est = as.numeric(est), lower = as.numeric(lower), upper = as.numeric(upper), w = as.numeric(w), stringsAsFactors = FALSE)
 .fav <- function(favours, fit) if (is.null(favours)) { if (is.na(.minfo(fit$measure)$null) || .minfo(fit$measure)$type == "cor") NULL else .favours(fit) } else if (anyNA(favours)) NULL else favours

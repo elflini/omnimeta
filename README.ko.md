@@ -16,7 +16,7 @@ R 4.4 이상에서 아래 두 줄을 실행합니다.
 
 ```r
 install.packages("ggplot2")
-install.packages("https://elflini.github.io/omnimeta/downloads/omnimeta_0.1.2.zip",
+install.packages("https://elflini.github.io/omnimeta/downloads/omnimeta_0.1.3.zip",
                  repos = NULL, type = "win.binary")
 ```
 
@@ -26,7 +26,7 @@ zip을 직접 내려받았다면 **압축을 풀지 말고** `install.packages(f
 
 ```r
 install.packages("ggplot2")
-install.packages("https://elflini.github.io/omnimeta/downloads/omnimeta_0.1.2.tar.gz",
+install.packages("https://elflini.github.io/omnimeta/downloads/omnimeta_0.1.3.tar.gz",
                  repos = NULL, type = "source")
 ```
 
@@ -69,6 +69,7 @@ save_tables(all_tables(net), "tables.docx")
 all_plots(net, folder = "figures", device = "pdf")
 ```
 
+- [**함수 매뉴얼**](https://elflini.github.io/omnimeta/manual/omnimeta-functions.html): 모든 함수를 한 페이지에서 검색, R에서는 `om_manual()`
 - [전통적 메타분석 매뉴얼](https://elflini.github.io/omnimeta/manual/omnimeta-ma.html): `vignette("omnimeta-ma")`
 - [네트워크메타분석 매뉴얼](https://elflini.github.io/omnimeta/manual/omnimeta-nma.html): `vignette("omnimeta-nma")`
 - [전체 요약](https://elflini.github.io/omnimeta/manual/omnimeta.html): `vignette("omnimeta")`

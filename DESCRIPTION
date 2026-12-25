@@ -1,7 +1,7 @@
 Package: omnimeta
 Title: Unified Frequentist and Bayesian Meta-Analysis and Network Meta-Analysis
-Version: 0.1.2
-Date: 2026-12-23
+Version: 0.1.3
+Date: 2026-12-25
 Authors@R: person(c("Jin", "Hyun"), "Nam", email = "elflini@users.noreply.github.com", role = c("aut", "cre"),
     comment = "Bio-Health Big Data Lab")
 Description: One interface for pairwise and network meta-analysis in both the frequentist and the

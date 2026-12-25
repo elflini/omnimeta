@@ -17,7 +17,7 @@
 #' ma_dta(dvt, tp = tp, fp = fp, fn = fn, tn = tn, study = study)
 #' @export
 ma_dta <- function(data, tp, fp, fn, tn, study = NULL, method = c("REML", "ML"), cc = 0.5, level = 0.95) {
-  method <- match.arg(method); env <- parent.frame(); mc <- match.call(); g <- function(n) .pick(mc[[n]], data, env)
+  .need_level(level); method <- match.arg(method); env <- parent.frame(); mc <- match.call(); g <- function(n) .pick(mc[[n]], data, env)
   d <- data.frame(tp = as.numeric(g("tp")), fp = as.numeric(g("fp")), fn = as.numeric(g("fn")), tn = as.numeric(g("tn"))); d$study <- as.character(g("study") %||% paste("Study", seq_len(nrow(d)))); ok <- stats::complete.cases(d) & d$tp + d$fn > 0 & d$fp + d$tn > 0; note <- if (any(!ok)) sprintf("%d study(ies) with incomplete tables were removed.", sum(!ok)); d <- d[ok, ]; k <- nrow(d)
   if (k < 4) .stopf("The bivariate model needs at least 4 studies.")
   if (anyDuplicated(d$study)) d$study <- make.unique(d$study, sep = " #")
@@ -47,6 +47,7 @@ print.om_dta <- function(x, ...) { print(tab_dta(x)); invisible(x) }
 #' tab_dta(ma_dta(dvt, tp, fp, fn, tn, study), prevalence = c(0.1, 0.3))
 #' @export
 tab_dta <- function(x, prevalence = NULL) {
+  .need_obj(x, "om_dta", "x"); if (!is.null(prevalence)) .need_risk(prevalence, "prevalence")
   f <- function(v, d = 2) .fmt_ci(v[1], v[2], v[3], d); r <- list(c("Sensitivity", f(x$sens, 3)), c("Specificity", f(x$spec, 3)), c("Positive likelihood ratio", f(x$lr_pos)), c("Negative likelihood ratio", f(x$lr_neg)), c("Diagnostic odds ratio", f(x$dor, 1)), c("AUC of the SROC curve", .fmt(x$auc, 3)), c("SD of logit sensitivity", .fmt(sqrt(x$Sigma[1, 1]), 3)), c("SD of logit false-positive rate", .fmt(sqrt(x$Sigma[2, 2]), 3)), c("Correlation", .fmt(x$rho, 3)))
   for (p in prevalence) { a <- x$sens[1]; b <- x$spec[1]; r[[length(r) + 1]] <- c(sprintf("PPV / NPV at prevalence %g", p), sprintf("%.3f / %.3f", a * p / (a * p + (1 - b) * (1 - p)), b * (1 - p) / (b * (1 - p) + (1 - a) * p))) }
   d <- as.data.frame(do.call(rbind, r)); names(d) <- c("Quantity", sprintf("Estimate (%g%% CI)", 100 * x$opt$level)); om_table(d, sprintf("Diagnostic accuracy, bivariate model (%s), %d studies", x$method, x$k), c("Intervals of the likelihood ratios and the diagnostic odds ratio are simulation-based.", x$notes))

@@ -1,6 +1,6 @@
 # Figures for pairwise meta-analysis -----------------------------------------------------------
 
-.pl <- function(fit) { if (!.is_ma(fit)) .stopf("'fit' must come from ma() or ma_bayes()."); if (!is.null(fit$mods)) .stopf("This plot needs a fit without moderators.") }
+.pl <- function(fit) { .need_obj(fit, c("om_ma", "om_bma")); if (!is.null(fit$mods)) .stopf("This plot needs a fit without moderators.") }
 .center <- function(fit) if (.is_bayes(fit)) fit$summary$est else if (fit$opt$method == "FE") fit$common$est else fit$random$est
 .lab_out <- function(d, i, size = 3) ggplot2::geom_text(data = d[i, , drop = FALSE], .aes(x, y, label = lab), size = size, colour = .col$ink, hjust = "inward", vjust = -.9, check_overlap = TRUE)
 
@@ -134,7 +134,7 @@ plot_qq <- function(fit) {
 #' @rdname ma_figures
 #' @export
 plot_gosh <- function(x, highlight = NULL) {
-  if (inherits(x, "om_ma")) x <- gosh_ma(x); fit <- attr(x, "fit"); M <- attr(x, "incl"); d <- data.frame(x = x$est, y = 100 * x$I2); if (nrow(d) > 1.5e4) { i <- seq(1, nrow(d), length.out = 1.5e4); d <- d[i, ]; M <- M[i, , drop = FALSE] }
+  if (inherits(x, "om_ma")) x <- gosh_ma(x); .need_obj(x, "om_gosh", "x"); fit <- attr(x, "fit"); M <- attr(x, "incl"); d <- data.frame(x = x$est, y = 100 * x$I2); if (nrow(d) > 1.5e4) { i <- seq(1, nrow(d), length.out = 1.5e4); d <- d[i, ]; M <- M[i, , drop = FALSE] }
   p <- ggplot2::ggplot(d, .aes(x, y)); if (is.null(highlight)) p <- p + ggplot2::geom_point(size = .6, alpha = .15, colour = .col$blue) else { if (!highlight %in% colnames(M)) .stopf("Unknown study '%s'.", highlight); d$h <- M[, highlight]; p <- ggplot2::ggplot(d, .aes(x, y, colour = h)) + ggplot2::geom_point(size = .6, alpha = .25) + ggplot2::scale_colour_manual(values = c(`TRUE` = .col$orange, `FALSE` = .col$blue), labels = c(`TRUE` = paste("with", highlight), `FALSE` = paste("without", highlight)), name = NULL, guide = ggplot2::guide_legend(override.aes = list(alpha = 1, size = 2.5))) }
   .size(p + .xscale(fit$measure, name = paste("Common-effect", .sc_lab(fit$measure))) + ggplot2::scale_y_continuous(limits = c(0, 100)) + ggplot2::labs(title = "GOSH plot", y = "I\u00b2 (%)", caption = sprintf("%s subsets of the %d studies.", format(nrow(x), big.mark = ","), fit$k)) + .thm(), 6.5, 5.2)
 }
@@ -195,7 +195,7 @@ NULL
 #' @rdname bayes_figures
 #' @export
 plot_posterior <- function(fit, max_par = 12) {
-  if (!.is_bayes(fit)) .stopf("'fit' must be Bayesian."); P <- .par_draws(fit); r <- .meas(fit)$scale == "log" && is.null(fit$reg) && is.null(fit$mods); if (.is_nma(fit)) colnames(P) <- sub("^d\\[(.*)\\]$", paste0("\\1 vs ", fit$ref), colnames(P)); eff <- colnames(P) != "tau"
+  .need_bayes(fit); P <- .par_draws(fit); r <- .meas(fit)$scale == "log" && is.null(fit$reg) && is.null(fit$mods); if (.is_nma(fit)) colnames(P) <- sub("^d\\[(.*)\\]$", paste0("\\1 vs ", fit$ref), colnames(P)); eff <- colnames(P) != "tau"
   if (inherits(fit, "om_bma") && is.null(fit$mods)) { nm <- paste("Pooled", if (r) paste("log", .meas(fit)$abbr) else .meas(fit)$abbr); if (.meas(fit)$scale %in% c("logit", "tanh")) P[, 1] <- .b(P[, 1], fit); colnames(P)[1] <- nm; if (!is.null(fit$draws$pred)) { P <- cbind(P[, 1, drop = FALSE], Predicted = .b2(fit$draws$pred, fit), P[, -1, drop = FALSE]); colnames(P)[2] <- "Effect in a new study" } } else if (r) colnames(P)[eff] <- paste0(colnames(P)[eff], " (log ", .meas(fit)$abbr, ")")
   colnames(P)[colnames(P) == "tau"] <- "tau"; if (ncol(P) > max_par) P <- P[, c(seq_len(max_par - 1), ncol(P))]; q <- (1 - fit$opt$level) / 2
   D <- list(); I <- list(); for (n in colnames(P)) { v <- P[, n]; lim <- .quant(v, c(.001, .999)); z <- if (n == "tau") { u <- stats::density(c(v, -v), n = 1024); k <- u$x >= 0 & u$x <= lim[2]; data.frame(x = u$x[k], y = 2 * u$y[k]) } else { u <- stats::density(v, from = lim[1], to = lim[2]); data.frame(x = u$x, y = u$y) }; z$what <- n; D[[n]] <- z; s <- .quant(v, c(q, .5, 1 - q)); I[[n]] <- data.frame(what = n, lo = s[1], est = s[2], hi = s[3], txt = .fmt_ci(s[2], s[1], s[3])) }
@@ -208,18 +208,18 @@ plot_posterior <- function(fit, max_par = 12) {
 #' @rdname bayes_figures
 #' @export
 plot_trace <- function(fit, max_par = 9) {
-  if (!.is_bayes(fit)) .stopf("'fit' must be Bayesian."); P <- .par_draws(fit); if (ncol(P) > max_par) P <- P[, c(seq_len(max_par - 1), ncol(P))]; ch <- fit$chains %||% 1; n <- nrow(P) / ch; th <- seq(1, n, length.out = min(n, 1000)); D <- do.call(rbind, lapply(colnames(P), function(v) do.call(rbind, lapply(seq_len(ch), function(k) data.frame(x = th, y = P[(k - 1) * n + th, v], chain = factor(k), what = v))))); D$what <- factor(D$what, colnames(P)); np <- ncol(P); nc <- if (np <= 3) 1 else if (np <= 6) 2 else 3
+  .need_bayes(fit); P <- .par_draws(fit); if (ncol(P) > max_par) P <- P[, c(seq_len(max_par - 1), ncol(P))]; ch <- fit$chains %||% 1; n <- nrow(P) / ch; th <- seq(1, n, length.out = min(n, 1000)); D <- do.call(rbind, lapply(colnames(P), function(v) do.call(rbind, lapply(seq_len(ch), function(k) data.frame(x = th, y = P[(k - 1) * n + th, v], chain = factor(k), what = v))))); D$what <- factor(D$what, colnames(P)); np <- ncol(P); nc <- if (np <= 3) 1 else if (np <= 6) 2 else 3
   .size(ggplot2::ggplot(D, .aes(x, y, colour = chain)) + ggplot2::geom_line(linewidth = .2, alpha = .75) + ggplot2::facet_wrap(~what, scales = "free_y", ncol = nc) + ggplot2::scale_colour_manual(values = .col$cat[rep_len(1:8, ch)], name = "Chain", guide = if (ch > 1) ggplot2::guide_legend(override.aes = list(linewidth = 1)) else "none") + ggplot2::labs(title = "Trace plots", x = "Iteration", y = NULL, caption = if (is.null(fit$chains)) "Independent draws from the posterior.") + .thm(10), 3.2 * nc + 2, 1.5 * ceiling(np / nc) + 1.4)
 }
 #' @rdname bayes_figures
 #' @export
 plot_acf <- function(fit, max_par = 9) {
-  if (!.is_bayes(fit)) .stopf("'fit' must be Bayesian."); P <- .par_draws(fit); if (ncol(P) > max_par) P <- P[, c(seq_len(max_par - 1), ncol(P))]; ch <- fit$chains %||% 1; D <- do.call(rbind, lapply(colnames(P), function(v) { m <- matrix(P[, v], ncol = ch); a <- rowMeans(apply(m, 2, function(z) stats::acf(z, 30, plot = FALSE)$acf[, 1, 1])); data.frame(lag = 0:30, y = a, what = v) })); D$what <- factor(D$what, colnames(P)); np <- ncol(P); nc <- min(3, np)
+  .need_bayes(fit); P <- .par_draws(fit); if (ncol(P) > max_par) P <- P[, c(seq_len(max_par - 1), ncol(P))]; ch <- fit$chains %||% 1; D <- do.call(rbind, lapply(colnames(P), function(v) { m <- matrix(P[, v], ncol = ch); a <- rowMeans(apply(m, 2, function(z) stats::acf(z, 30, plot = FALSE)$acf[, 1, 1])); data.frame(lag = 0:30, y = a, what = v) })); D$what <- factor(D$what, colnames(P)); np <- ncol(P); nc <- min(3, np)
   .size(ggplot2::ggplot(D, .aes(lag, y)) + ggplot2::geom_hline(yintercept = 0, colour = .col$grey, linewidth = .3) + ggplot2::geom_segment(.aes(xend = lag, yend = 0), colour = .col$blue, linewidth = .9) + ggplot2::facet_wrap(~what, ncol = nc) + ggplot2::labs(title = "Autocorrelation", x = "Lag", y = "Autocorrelation (mean over chains)") + .thm(10), 2.8 * nc + .8, 1.8 * ceiling(np / nc) + 1)
 }
 #' @rdname bayes_figures
 #' @export
 plot_leverage <- function(fit) {
-  if (!.is_bayes(fit)) .stopf("'fit' must be Bayesian."); d <- fit$dev; d$x <- sqrt(d$dev); d$y <- d$leverage; d$lab <- if (all(is.na(d$treatment))) d$study else paste0(d$study, ", ", d$treatment); m <- max(2.2, d$x) * 1.05; C <- do.call(rbind, lapply(1:4, function(c) { x <- seq(0, m, length.out = 100); data.frame(x = x, y = c - x^2, level = factor(c)) })); C <- C[C$y >= 0, ]
+  .need_bayes(fit); d <- fit$dev; d$x <- sqrt(d$dev); d$y <- d$leverage; d$lab <- if (all(is.na(d$treatment))) d$study else paste0(d$study, ", ", d$treatment); m <- max(2.2, d$x) * 1.05; C <- do.call(rbind, lapply(1:4, function(c) { x <- seq(0, m, length.out = 100); data.frame(x = x, y = c - x^2, level = factor(c)) })); C <- C[C$y >= 0, ]
   .size(ggplot2::ggplot(d, .aes(x, y)) + ggplot2::geom_line(data = C, .aes(group = level), colour = .col$grey, linewidth = .4) + ggplot2::geom_text(data = C[!duplicated(C$level), ], .aes(label = paste("DIC", level)), colour = .col$mute, size = 2.8, hjust = 0, vjust = -.4) + ggplot2::geom_point(size = 2, colour = .col$blue, alpha = .8) + .lab_out(d, d$dev + d$leverage > 3) + ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(.02, .1))) + ggplot2::labs(title = "Leverage plot", x = "Square root of the residual deviance", y = "Leverage", caption = "Points beyond the line labelled DIC 3 contribute poorly to model fit.") + .thm(), 6.5, 5.2)
 }

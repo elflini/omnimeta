@@ -491,7 +491,7 @@ all_plots(fit, folder = "figures", device = "png")  # 그림을 폴더에 한꺼
 
 빈도주의:
 
-> We performed a contrast-based random-effects network meta-analysis using generalised least squares, accounting for correlations in multi-arm trials. A common between-study variance was estimated by restricted maximum likelihood. Global inconsistency was assessed with the design-by-treatment interaction model and local inconsistency with symmetric side-splitting. Treatments were ranked by P-scores. Analyses used the R package omnimeta (version 0.1.2).
+> We performed a contrast-based random-effects network meta-analysis using generalised least squares, accounting for correlations in multi-arm trials. A common between-study variance was estimated by restricted maximum likelihood. Global inconsistency was assessed with the design-by-treatment interaction model and local inconsistency with symmetric side-splitting. Treatments were ranked by P-scores. Analyses used the R package omnimeta (version 0.1.3).
 
 베이지안:
 

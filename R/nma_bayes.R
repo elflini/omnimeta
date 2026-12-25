@@ -38,7 +38,7 @@
 #' @export
 nma_bayes <- function(nd, model = c("random", "common"), type = c("consistency", "ume"), likelihood = c("auto", "normal"), prior_d = NULL, prior_tau = NULL, prior_mu_sd = 10, prior_beta_sd = NULL,
                       covariate = NULL, interaction = c("common", "separate"), center = TRUE, engine = c("auto", "jags"), chains = 4, n_iter = 2500, n_warmup = 1000, level = 0.95, seed = 1) {
-  if (!inherits(nd, "om_nd")) .stopf("'nd' must come from nma_data() or nma_data_contrast().")
+  .need_obj(nd, "om_nd", "nd"); .need_level(level); .need_prior(prior_tau)
   model <- match.arg(model); type <- match.arg(type); likelihood <- match.arg(likelihood); interaction <- match.arg(interaction); engine <- match.arg(engine)
   args <- list(model = model, type = type, likelihood = likelihood, prior_d = prior_d, prior_tau = prior_tau, prior_mu_sd = prior_mu_sd, prior_beta_sd = prior_beta_sd, covariate = covariate, interaction = interaction, center = center, engine = engine, chains = chains, n_iter = n_iter, n_warmup = n_warmup, level = level, seed = seed)
   if (type == "consistency") .check_connected(nd)
@@ -129,6 +129,7 @@ print.om_split <- function(x, ...) { print(tab_node_split(x)); invisible(x) }
 #' compare_models(nd)
 #' @export
 compare_models <- function(nd, ...) {
+  .need_obj(nd, "om_nd", "nd")
   g <- expand.grid(model = c("common", "random"), type = c("consistency", "ume"), stringsAsFactors = FALSE)
   fits <- lapply(seq_len(4), function(i) nma_bayes(nd, model = g$model[i], type = g$type[i], ...)); names(fits) <- paste(g$model, g$type)
   tb <- data.frame(Model = ifelse(g$type == "ume", "Unrelated mean effects", "Consistency"), Effects = g$model, Dbar = vapply(fits, function(f) f$dic$Dbar, 1), pD = vapply(fits, function(f) f$dic$pD, 1), DIC = vapply(fits, function(f) f$dic$DIC, 1),
@@ -152,7 +153,7 @@ print.om_models <- function(x, ...) { print(x$table, digits = 1); invisible(x) }
 #' cat(jags_code(nd)$code)
 #' @export
 jags_code <- function(nd, model = c("random", "common"), type = c("consistency", "ume"), likelihood = c("auto", "normal"), prior_d = NULL, prior_tau = NULL, prior_mu_sd = 10) {
-  model <- match.arg(model); type <- match.arg(type); likelihood <- match.arg(likelihood); D <- .nma_design(nd, list(type = type)); sc <- .default_scale(D$y, nd$measure)
+  .need_obj(nd, "om_nd", "nd"); .need_prior(prior_tau); model <- match.arg(model); type <- match.arg(type); likelihood <- match.arg(likelihood); D <- .nma_design(nd, list(type = type)); sc <- .default_scale(D$y, nd$measure)
   .jags_nma_model(nd, D, likelihood == "auto" && nd$level == "arm" && nd$measure %in% c("OR", "RR", "HR", "IRR"), model == "random", prior_d %||% c(0, if (sc == 1) 10 else 15 * sc), prior_tau %||% tau_prior("halfnormal", signif(sc, 2)), prior_mu_sd)
 }
 

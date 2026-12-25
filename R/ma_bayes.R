@@ -35,7 +35,7 @@
 ma_bayes <- function(es, model = c("random", "common"), likelihood = c("auto", "normal", "exact"), prior_mu = NULL, prior_tau = NULL, mods = NULL,
                      engine = c("auto", "jags"), chains = 4, n_iter = 2500, n_warmup = 1000, level = 0.95, seed = 1,
                      labels = c("Experimental", "Control"), better = c("lower", "higher")) {
-  if (!inherits(es, "om_es")) .stopf("'es' must come from es_calc().")
+  .need_obj(es, "om_es", "es"); .need_level(level); .need_prior(prior_tau)
   model <- match.arg(model); likelihood <- match.arg(likelihood); engine <- match.arg(engine); better <- match.arg(better)
   me <- attr(es, "measure"); mi <- .minfo(me); y <- es$.yi; k <- length(y); if (!k) .stopf("No usable studies.")
   sc <- .default_scale(y, me); prior_mu <- prior_mu %||% c(0, if (sc == 1) 10 else 15 * sc); prior_tau <- prior_tau %||% tau_prior("halfnormal", signif(sc, 2))
@@ -131,7 +131,7 @@ print.om_bma <- function(x, digits = 2, ...) {
 #' bayes_factors(es)
 #' @export
 bayes_factors <- function(es, prior_mu_sd = NULL, prior_tau = tau_prior("halfnormal", 0.5)) {
-  me <- attr(es, "measure"); if (is.na(.minfo(me)$null)) .stopf("Bayes factors need a comparative measure or a correlation.")
+  .need_obj(es, "om_es", "es"); .need_prior(prior_tau); me <- attr(es, "measure"); if (is.na(.minfo(me)$null)) .stopf("Bayes factors need a comparative measure or a correlation.")
   y <- es$.yi; k <- length(y); if (is.null(prior_mu_sd)) prior_mu_sd <- if (.default_scale(y, me) == 1) 1 else stats::sd(y)
   X <- matrix(1, k, 1); S <- diag(es$.sei^2, k); run <- function(sd, pr) .with_seed(1, .bayes_exact(y, S, diag(k), X, sd, 0, pr, 4000))
   m <- list(run(1e-6, NULL), run(prior_mu_sd, NULL), run(1e-6, prior_tau), run(prior_mu_sd, prior_tau)); l <- vapply(m, `[[`, 1, "lml"); p <- exp(l - max(l)); p <- p / sum(p)
@@ -159,10 +159,12 @@ print.om_bf <- function(x, ...) {
 #' prior_sensitivity(ma_bayes(es, likelihood = "normal"))
 #' @export
 prior_sensitivity <- function(fit, priors = NULL) {
-  if (!inherits(fit, c("om_bma", "om_bnma")) || fit$model != "random") .stopf("prior_sensitivity() needs a Bayesian random-effects fit.")
+  .need_obj(fit, c("om_bma", "om_bnma")); if (fit$model != "random") .stopf("prior_sensitivity() needs a random-effects fit.")
   me <- fit$measure; sc <- if (inherits(fit, "om_bma")) .default_scale(fit$es$.yi, me) else .default_scale(unlist(lapply(fit$nd$studies, `[[`, "y")), me); sc <- signif(sc, 2)
   priors <- priors %||% c(list(tau_prior("halfnormal", .5 * sc), tau_prior("halfnormal", sc), tau_prior("halfcauchy", .5 * sc), tau_prior("uniform", 5 * sc)), if (me == "OR") list(turner_prior("any")))
+  if (inherits(priors, "om_prior")) priors <- list(priors)
   rows <- lapply(priors, function(p) {
+    .need_prior(p, "priors")
     if (inherits(fit, "om_bma")) { o <- fit$opt; f <- ma_bayes(fit$es, "random", fit$likelihood, fit$prior_mu, p, fit$mods, o$engine, o$chains, o$n_iter, o$n_warmup, o$level, o$seed)
       r <- data.frame(Prior = p$label, est = .fmt_ci(.bt(f$summary$est, me), .bt(f$summary$lower, me), .bt(f$summary$upper, me)), pred = paste(.fmt(.bt(f$pred[1], me)), "to", .fmt(.bt(f$pred[2], me)))); names(r)[2:3] <- c(paste0(.minfo(me)$abbr, " (CrI)"), "Predictive interval") }
     else { f <- .refit_bnma(fit, prior_tau = p); e <- f$est; r <- data.frame(Prior = p$label, t(.fmt_ci(.bt(e$TE[-1, 1], me), .bt(e$lower[-1, 1], me), .bt(e$upper[-1, 1], me)))); names(r)[-1] <- paste(fit$trts[-1], "vs", fit$ref) }

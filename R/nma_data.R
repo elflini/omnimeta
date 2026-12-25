@@ -153,7 +153,7 @@ nma_data <- function(data, study, treat, measure, event = NULL, n = NULL, mean =
 nma_data_contrast <- function(data, study, treat1, treat2, measure, te = NULL, se = NULL, est = NULL,
                               lower = NULL, upper = NULL, se_ref = NULL, n1 = NULL, n2 = NULL,
                               reference = NULL, better = c("lower", "higher"), ci_level = 0.95) {
-  better <- match.arg(better); measure <- toupper(measure); mi <- .minfo(measure)
+  .need_level(ci_level, "ci_level"); better <- match.arg(better); measure <- toupper(measure); mi <- .minfo(measure)
   if (is.na(mi$null)) .stopf("Measure %s is a single-arm measure.", measure)
   env <- parent.frame(); mc <- match.call(); g <- function(nm) .pick(mc[[nm]], data, env)
   a <- list(); for (nm in c("te", "se", "est", "lower", "upper")) { z <- g(nm); if (!is.null(z)) a[[nm]] <- as.numeric(z) }
@@ -245,7 +245,7 @@ arms_from_wide <- function(data, study, treat, ..., keep = NULL) {
 #' nma_subset(nd, treatments = c("No contact", "Self-help", "Group"))
 #' @export
 nma_subset <- function(nd, studies = NULL, treatments = NULL, reference = NULL) {
-  e <- substitute(studies); keep <- names(nd$studies)
+  .need_obj(nd, "om_nd", "nd"); e <- substitute(studies); keep <- names(nd$studies)
   if (!is.null(e)) {
     v <- eval(e, nd$cov, parent.frame())
     keep <- if (is.logical(v)) keep[v & !is.na(v)] else intersect(keep, as.character(v))

@@ -3,7 +3,8 @@
 .is_bayes <- function(fit) inherits(fit, c("om_bma", "om_bnma", "om_bume"))
 .is_nma <- function(fit) inherits(fit, c("om_nma", "om_bnma"))
 .is_ma <- function(fit) inherits(fit, c("om_ma", "om_bma"))
-.need_nma <- function(fit) if (!.is_nma(fit)) .stopf("'fit' must come from nma() or nma_bayes().")
+.need_nma <- function(fit, arg = "fit") .need_obj(fit, c("om_nma", "om_bnma"), arg)
+.need_bayes <- function(fit) if (!.is_bayes(fit)) .need_obj(fit, c("om_bma", "om_bnma"))
 .lev <- function(fit) 100 * fit$opt$level
 .ci_word <- function(fit) sprintf("%g%% %s", .lev(fit), if (.is_bayes(fit)) "CrI" else "CI")
 .est <- function(fit, model = "random") if (inherits(fit, "om_bnma")) fit$est else .eff(fit, model)
@@ -21,7 +22,7 @@
 #' tab_studies(ma(es))
 #' @export
 tab_studies <- function(fit, digits = 2) {
-  if (!.is_ma(fit)) .stopf("'fit' must come from ma() or ma_bayes().")
+  .need_obj(fit, c("om_ma", "om_bma"))
   es <- fit$es; z <- stats::qnorm(1 - (1 - fit$opt$level) / 2); n <- es$.n1; me <- fit$measure; L <- fit$labels
   d <- data.frame(Study = es$.study, stringsAsFactors = FALSE); g <- function(v) es[[paste0(".", v)]]
   if (.is_single(me)) L <- c("", "")
@@ -47,7 +48,7 @@ tab_studies <- function(fit, digits = 2) {
 #' tab_summary(ma(es))
 #' @export
 tab_summary <- function(fit, digits = 2) {
-  if (!.is_ma(fit)) .stopf("'fit' must come from ma() or ma_bayes().")
+  .need_obj(fit, c("om_ma", "om_bma"))
   if (!is.null(fit$mods)) return(tab_metareg(fit))
   ab <- .meas(fit)$abbr; ci <- paste0(ab, " (", .ci_word(fit), ")")
   if (.is_bayes(fit)) { s <- fit$summary
@@ -116,6 +117,7 @@ tab_metareg <- function(fit, digits = 3) {
 #' tab_bias_adjusted(fit)
 #' @export
 tab_refits <- function(x, digits = 2) {
+  .need_obj(x, c("om_loo", "om_cum"), "x")
   fit <- attr(x, "fit"); d <- data.frame(Study = x$label, Studies = x$k, est = .fmt_ci(.b(x$est, fit), .b(x$lower, fit), .b(x$upper, fit), digits), p = x$p, tau2 = .fmt(x$tau2, 4), I2 = ifelse(is.na(x$I2), "", sprintf("%.1f%%", 100 * x$I2)), stringsAsFactors = FALSE)
   names(d)[c(3, 5, 6)] <- c(paste0(.meas(fit)$abbr, " (", .ci_word(fit), ")"), "tau\u00b2", "I\u00b2"); om_table(d, if (inherits(x, "om_loo")) "Leave-one-out analysis (random effects)" else "Cumulative meta-analysis (random effects)")
 }
@@ -149,7 +151,7 @@ tab_bias_adjusted <- function(fit, digits = 2) {
 #' tab_absolute(ma(es), baseline = c(0.01, 0.05))
 #' @export
 tab_absolute <- function(fit, baseline = NULL, model = "random") {
-  me <- fit$measure; if (!me %in% c("OR", "PETO", "RR", "RD", "HR")) .stopf("Absolute effects need OR, RR, RD or HR.")
+  .need_obj(fit, c("om_ma", "om_bma", "om_nma", "om_bnma")); if (!.is_bayes(fit)) model <- .model_arg(model); me <- fit$measure; if (!me %in% c("OR", "PETO", "RR", "RD", "HR")) .stopf("Absolute effects need OR, RR, RD or HR.")
   if (is.null(baseline)) {
     b <- if (.is_nma(fit) && !is.null(fit$nd$arms) && "event" %in% names(fit$nd$arms)) { a <- fit$nd$arms[fit$nd$arms$treat == fit$ref, ]; sum(a$event) / sum(a$n) } else if (.is_ma(fit) && !is.null(fit$es$.e2) && !is.null(fit$es$.n2)) sum(fit$es$.e2) / sum(fit$es$.n2)
     if (is.null(b)) .stopf("Give the comparator risk in 'baseline'."); baseline <- signif(b, 2)
@@ -179,17 +181,17 @@ tab_absolute <- function(fit, baseline = NULL, model = "random") {
 #' tab_fit(fit)
 #' @export
 tab_diagnostics <- function(fit) {
-  if (!.is_bayes(fit)) .stopf("'fit' must be Bayesian."); d <- .diag_table(fit); d$MCSE <- formatC(d$MCSE, format = "g", digits = 2)
+  .need_bayes(fit); d <- .diag_table(fit); d$MCSE <- formatC(d$MCSE, format = "g", digits = 2)
   if (is.null(fit$chains)) d$Rhat <- NULL
   om_table(d, "Sampling diagnostics", if (is.null(fit$chains)) "Draws are independent samples from the posterior; no convergence check is needed." else sprintf("Split R-hat over %d chains; divergent transitions: %d.", fit$chains, as.integer(fit$divergent)))
 }
 #' @rdname tab_diagnostics
 #' @export
-tab_fit <- function(fit) { if (!.is_bayes(fit)) .stopf("'fit' must be Bayesian."); d <- fit$dic
+tab_fit <- function(fit) { .need_bayes(fit); d <- fit$dic
   om_table(data.frame(Model = paste0(fit$model, " effects", if (!is.null(fit$type)) paste0(", ", fit$type)), Dbar = d$Dbar, pD = d$pD, DIC = d$DIC, `Data points` = d$n_data, check.names = FALSE), "Model fit") }
 #' @rdname tab_diagnostics
 #' @export
-tab_deviance <- function(fit) { if (!.is_bayes(fit)) .stopf("'fit' must be Bayesian."); d <- fit$dev; if (all(is.na(d$treatment))) d$treatment <- NULL
+tab_deviance <- function(fit) { .need_bayes(fit); d <- fit$dev; if (all(is.na(d$treatment))) d$treatment <- NULL
   names(d) <- c(study = "Study", treatment = "Treatment", dev = "Residual deviance", leverage = "Leverage", n = "Data points")[names(d)]; om_table(d, "Residual deviance contributions") }
 
 # Network ------------------------------------------------------------------------------------------
@@ -277,7 +279,7 @@ tab_reference <- function(fit, reference = NULL, model = "random", digits = 2) {
 tab_league <- function(fit, fit2 = NULL, upper = c("direct", "same", "blank"), model = "random", order = NULL, digits = 2) {
   .need_nma(fit); upper <- match.arg(upper); o <- order %||% names(sort(.score(fit, model), decreasing = TRUE)); if (!setequal(o, fit$trts)) .stopf("'order' must contain every treatment exactly once.")
   K <- length(o); M <- matrix("", K, K); diag(M) <- o; g <- function(f, a, b) { e <- .est(f, model); .fmt_ci(.b(e$TE[a, b], f), .b(e$lower[a, b], f), .b(e$upper[a, b], f), digits) }
-  if (!is.null(fit2)) { .need_nma(fit2); if (!all(o %in% fit2$trts)) .stopf("'fit2' must contain the same treatments.") }
+  if (!is.null(fit2)) { .need_nma(fit2, "fit2"); if (!all(o %in% fit2$trts)) .stopf("'fit2' must contain the same treatments.") }
   D <- if (is.null(fit2) && upper == "direct") .direct(fit$nd, if (model == "random" || .is_bayes(fit)) fit$tau2 else 0, fit$opt$level)
   for (i in seq_len(K)) for (j in seq_len(K)) if (i > j) M[i, j] <- g(fit, o[j], o[i]) else if (i < j) {
     if (!is.null(fit2)) M[i, j] <- g(fit2, o[i], o[j]) else if (upper == "same") M[i, j] <- g(fit, o[i], o[j])
@@ -330,25 +332,26 @@ NULL
 #' @rdname inconsistency_tables
 #' @export
 tab_inconsistency <- function(fit) {
-  i <- if (inherits(fit, "om_incons")) fit else nma_inconsistency(fit); f <- i$fit; a <- i$decomp; b <- i$dbt
+  .need_obj(fit, c("om_nma", "om_incons")); i <- if (inherits(fit, "om_incons")) fit else nma_inconsistency(fit); f <- i$fit; a <- i$decomp; b <- i$dbt
   d <- data.frame(Test = c(a$Source, paste0("Design-by-treatment interaction, ", sub("^R", "r", b$Model))), Q = c(a$Q, b$Q), df = c(a$df, b$df), p = c(a$p, b$p), t2 = c(rep("", nrow(a)), .fmt(b$tau2_within, 4))); names(d)[5] <- "tau\u00b2"
   om_table(d, "Heterogeneity and inconsistency", c(sprintf("Network tau\u00b2 = %s (%s to %s); I\u00b2 = %.1f%%.", .fmt(f$tau2, 4), .fmt(f$tau2_ci[1], 4), .fmt(f$tau2_ci[2], 4), 100 * f$I2), "The first three rows assume a common effect."))
 }
 #' @rdname inconsistency_tables
 #' @export
 tab_node_split <- function(x, digits = 2) {
+  .need_obj(x, "om_split", "x")
   me <- attr(x, "measure"); r <- .minfo(me)$scale == "log"; f <- function(v, b = TRUE) .fmt_ci(.bt(x[[v]], me), .bt(x[[paste0(v, "_lower")]], me), .bt(x[[paste0(v, "_upper")]], me), digits); ci <- if (attr(x, "bayes")) "CrI" else "CI"
   d <- data.frame(Comparison = paste(x$treat1, "vs", x$treat2), Studies = x$k, Direct = f("direct"), Indirect = f("indirect"), Network = f("network"), Difference = f("diff"), p = x$p, stringsAsFactors = FALSE); if (r) names(d)[6] <- "Ratio of ratios"
   om_table(d, "Direct versus indirect evidence", sprintf("%s with %g%% %s. The last effect column compares direct with indirect evidence.%s", .minfo(me)$abbr, 100 * attr(x, "level"), ci, if (attr(x, "bayes")) " p is the two-sided Bayesian p-value." else ""))
 }
 #' @rdname inconsistency_tables
 #' @export
-tab_loops <- function(x, digits = 2) { if (!nrow(x)) return(om_table(data.frame(Loop = "No closed loops with independent evidence"), "Loop-specific inconsistency")); me <- attr(x, "measure"); r <- .minfo(me)$scale == "log"; g <- if (r) exp else identity
+tab_loops <- function(x, digits = 2) { .need_obj(x, "om_loops", "x"); if (!nrow(x)) return(om_table(data.frame(Loop = "No closed loops with independent evidence"), "Loop-specific inconsistency")); me <- attr(x, "measure"); r <- .minfo(me)$scale == "log"; g <- if (r) exp else identity
   d <- data.frame(Loop = x$loop, a = .fmt_ci(g(x$IF), g(x$lower), g(x$upper), digits), p = x$p); names(d)[2] <- if (r) "Ratio of ratios (95% CI)" else "Inconsistency factor (95% CI)"; om_table(d, "Loop-specific inconsistency") }
 #' @rdname inconsistency_tables
 #' @export
 tab_contributions <- function(x, by = c("comparison", "study"), all = FALSE) {
-  by <- match.arg(by); M <- x[[by]]; nt <- sprintf("%s method, %s effects.", c(shortestpath = "Shortest-path", randomwalk = "Random-walk")[[x$method]], x$model)
+  .need_obj(x, "om_contrib", "x"); by <- match.arg(by); M <- x[[by]]; nt <- sprintf("%s method, %s effects.", c(shortestpath = "Shortest-path", randomwalk = "Random-walk")[[x$method]], x$model)
   if (by == "study") { ref <- x$fit$ref; h <- !all & x$fit$trts[1] == ref; if (h) { M <- M[endsWith(rownames(M), paste(" vs", ref)), , drop = FALSE]; nt <- c(nt, sprintf("Network estimates versus %s; use all = TRUE for every comparison.", ref)) }; M <- t(M) }
   d <- data.frame(rownames(M), apply(M, 2, sprintf, fmt = "%.1f"), check.names = FALSE, stringsAsFactors = FALSE); if (nrow(M) == 1) { d <- data.frame(rownames(M), t(sprintf("%.1f", M))); names(d)[-1] <- colnames(M) }
   names(d)[1] <- if (by == "study") "Study" else "Network estimate"; om_table(d, sprintf("Percentage contribution of each %s", if (by == "study") "study" else "direct comparison"), nt)
@@ -365,7 +368,7 @@ tab_contributions <- function(x, by = c("comparison", "study"), all = FALSE) {
 #'                reference = "UC", better = "higher")
 #' tab_components(nma_components(nd, inactive = "Placebo"))
 #' @export
-tab_components <- function(x, model = "random", digits = 2) { r <- x[[model]]$comp; me <- x$measure; d <- data.frame(Component = r$component, est = .fmt_ci(.bt(r$est, me), .bt(r$lower, me), .bt(r$upper, me), digits), p = r$p); names(d)[2] <- paste0("Incremental ", .minfo(me)$abbr, " (", 100 * x$opt$level, "% CI)"); a <- x$additivity
+tab_components <- function(x, model = "random", digits = 2) { .need_obj(x, "om_cnma", "x"); r <- .eff(x, model)$comp; me <- x$measure; d <- data.frame(Component = r$component, est = .fmt_ci(.bt(r$est, me), .bt(r$lower, me), .bt(r$upper, me), digits), p = r$p); names(d)[2] <- paste0("Incremental ", .minfo(me)$abbr, " (", 100 * x$opt$level, "% CI)"); a <- x$additivity
   om_table(d, "Component effects (additive model)", c(if (!is.null(a)) sprintf("Test of additivity against the standard network model: Q = %.2f, df = %d, p %s.", a[1], as.integer(a[2]), .ptx(a[3])), sprintf("tau\u00b2 = %s; inactive component: %s.", .fmt(x$tau2, 4), x$inactive))) }
 
 #' Summary of findings for a network
@@ -397,7 +400,7 @@ tab_sof <- function(fit, baseline = NULL, certainty = NULL, model = "random") {
 #' nd <- nma_data(smoking, study, treatment, "OR", event = quit, n = n, better = "higher")
 #' tab_nma_loo(nma_leave_one_out(nma(nd)))
 #' @export
-tab_nma_loo <- function(x, digits = 2) { fit <- attr(x, "fit"); u <- unique(x$omitted); t <- fit$trts[-1]; d <- data.frame(`Omitted study` = u, check.names = FALSE); for (z in t) { y <- x[x$treatment == z, ]; y <- y[match(u, y$omitted), ]; d[[paste(z, "vs", fit$ref)]] <- .fmt_ci(.b(y$est, fit), .b(y$lower, fit), .b(y$upper, fit), digits) }
+tab_nma_loo <- function(x, digits = 2) { .need_obj(x, "om_nma_loo", "x"); fit <- attr(x, "fit"); u <- unique(x$omitted); t <- fit$trts[-1]; d <- data.frame(`Omitted study` = u, check.names = FALSE); for (z in t) { y <- x[x$treatment == z, ]; y <- y[match(u, y$omitted), ]; d[[paste(z, "vs", fit$ref)]] <- .fmt_ci(.b(y$est, fit), .b(y$lower, fit), .b(y$upper, fit), digits) }
   y <- x[match(u, x$omitted), ]; d[["tau\u00b2"]] <- .fmt(y$tau2, 4); d[["I\u00b2"]] <- sprintf("%.1f%%", 100 * y$I2); sk <- attr(x, "skipped"); om_table(d, "Leave-one-out analysis of the network", if (length(sk)) sprintf("Not removable without losing a treatment or disconnecting the network: %s.", paste(sk, collapse = "; "))) }
 
 # Export ----------------------------------------------------------------------------------------------
@@ -421,6 +424,7 @@ tab_nma_loo <- function(x, digits = 2) { fit <- attr(x, "fit"); u <- unique(x$om
 #' save_tables(list(tab_league(nma(nd)), tab_ranks(nma(nd))), f)
 #' @export
 save_tables <- function(x, file, digits = 3) {
+  if (!is.list(x) || (!is.data.frame(x) && length(intersect(class(x), names(.makers))))) .stopf("'x' must be a table or a list of tables. For a fitted model use save_tables(all_tables(fit), file).")
   if (is.data.frame(x)) x <- list(x) else { fl <- function(l) if (is.data.frame(l)) list(l) else do.call(c, lapply(unname(l), fl)); x <- fl(x) }
   x <- lapply(x, function(t) if (inherits(t, "om_table")) t else om_table(t)); ext <- tolower(sub(".*\\.", "", file)); ttl <- function(t, i) { s <- attr(t, "title"); sprintf("Table %d. %s", i, if (nzchar(s)) s else "") }
   if (ext == "html") writeLines(enc2utf8(c("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Tables</title><style>", .css, "</style></head><body>", vapply(x, .html_table, "", digits = digits), "</body></html>")), file, useBytes = TRUE)

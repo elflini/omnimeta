@@ -5,8 +5,8 @@ show_downloads: true
 
 # Files behind the two download buttons (used in _layouts/default.html).
 # Change both names when a new version is placed in downloads/.
-download_zip: /downloads/omnimeta_0.1.2.zip
-download_tar: /downloads/omnimeta_0.1.2.tar.gz
+download_zip: /downloads/omnimeta_0.1.3.zip
+download_tar: /downloads/omnimeta_0.1.3.tar.gz
 
 # Trailing slashes matter: a bare "R" would also exclude README.md.
 exclude:

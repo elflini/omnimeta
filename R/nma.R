@@ -110,7 +110,7 @@
 #' @export
 nma <- function(nd, method = "REML", ci = c("z", "HK"), pooling = c("IV", "GLMM"), covariate = NULL,
                 interaction = c("common", "separate"), center = TRUE, level = 0.95) {
-  if (!inherits(nd, "om_nd")) .stopf("'nd' must come from nma_data() or nma_data_contrast().")
+  .need_obj(nd, "om_nd", "nd"); .need_level(level)
   ci <- match.arg(ci); pooling <- match.arg(pooling); interaction <- match.arg(interaction)
   method <- match.arg(toupper(method), c("REML", "DL", "ML", "PM", "FE"))
   .check_connected(nd); note <- nd$notes
@@ -179,7 +179,7 @@ nma <- function(nd, method = "REML", ci = c("z", "HK"), pooling = c("IV", "GLMM"
   nd$subnets <- .components(nd); nd
 }
 
-.eff <- function(fit, model = "random") fit[[match.arg(model, c("random", "common"))]]
+.eff <- function(fit, model = "random") fit[[.model_arg(model)]]
 
 #' @export
 print.om_nma <- function(x, digits = 2, ...) {
@@ -209,6 +209,7 @@ print.om_nma <- function(x, digits = 2, ...) {
 #' p_scores(nma(nd))
 #' @export
 p_scores <- function(fit, model = "random") {
+  .need_obj(fit, "om_nma")
   e <- .eff(fit, model); z <- e$TE / e$se; if (fit$better == "lower") z <- -z; diag(z) <- NA
   P <- if (is.finite(e$df)) stats::pt(z, e$df) else stats::pnorm(z)
   rowMeans(P, na.rm = TRUE)
@@ -238,7 +239,10 @@ p_scores <- function(fit, model = "random") {
 #' nd <- nma_data(smoking, study, treatment, "OR", event = quit, n = n, better = "higher")
 #' direct_evidence(nma(nd))
 #' @export
-direct_evidence <- function(fit, model = "random") .direct(fit$nd, if (model == "random") fit$tau2 %||% 0 else 0, fit$opt$level %||% .95)
+direct_evidence <- function(fit, model = "random") {
+  .need_obj(fit, "om_nma"); model <- .model_arg(model)
+  .direct(fit$nd, if (model == "random") fit$tau2 else 0, fit$opt$level)
+}
 
 # Inconsistency ----------------------------------------------------------------------------
 
@@ -257,6 +261,7 @@ direct_evidence <- function(fit, model = "random") .direct(fit$nd, if (model == 
 #' nma_inconsistency(nma(nd))
 #' @export
 nma_inconsistency <- function(fit) {
+  .need_obj(fit, "om_nma")
   nd <- fit$nd; des <- .design_of(nd)
   Dc <- .nma_design(nd); Dd <- .nma_design(nd, list(type = "design"))
   mc <- .mm_prep(Dc$y, Dc$S, Dc$Sig, Dc$X); md <- .mm_prep(Dd$y, Dd$S, Dd$Sig, Dd$X); fc <- .mm_fit(mc); fd <- .mm_fit(md)
@@ -326,6 +331,9 @@ print.om_incons <- function(x, ...) {
 #' @export
 node_split <- function(fit, comparisons = NULL, model = "random", ...) UseMethod("node_split")
 
+#' @export
+node_split.default <- function(fit, comparisons = NULL, model = "random", ...) .need_obj(fit, c("om_nma", "om_bnma"))
+
 .split_pairs <- function(nd, comparisons) {
   s <- .splittable(nd)
   if (!is.null(comparisons)) {
@@ -367,6 +375,7 @@ node_split.om_nma <- function(fit, comparisons = NULL, model = "random", ...) {
 #' loop_inconsistency(nma(nd))
 #' @export
 loop_inconsistency <- function(fit, model = "random") {
+  .need_obj(fit, "om_nma"); model <- .model_arg(model)
   nd <- fit$nd; d <- .direct(nd, if (model == "random") fit$tau2 else 0); tr <- nd$trts; K <- length(tr)
   A <- TE <- V <- matrix(NA_real_, K, K, dimnames = list(tr, tr))
   for (i in seq_len(nrow(d))) { a <- d$treat1[i]; b <- d$treat2[i]; TE[a, b] <- d$te[i]; TE[b, a] <- -d$te[i]; V[a, b] <- V[b, a] <- d$se[i]^2 }
@@ -443,7 +452,7 @@ loop_inconsistency <- function(fit, model = "random") {
 #' round(contributions(nma(nd))$comparison, 1)
 #' @export
 contributions <- function(fit, model = "random", method = c("shortestpath", "randomwalk")) {
-  method <- match.arg(method); nd <- fit$nd; h <- .hat(nd, if (model == "random") fit$tau2 else 0); H <- h$H
+  .need_obj(fit, "om_nma"); model <- .model_arg(model); method <- match.arg(method); nd <- fit$nd; h <- .hat(nd, if (model == "random") fit$tau2 else 0); H <- h$H
   M <- t(vapply(seq_len(nrow(H)), function(i) .flow_contrib(H[i, ], h$edges$a, h$edges$b, h$pairs$a[i], h$pairs$b[i], nd$trts, method), numeric(ncol(H))))
   if (ncol(H) == 1) M <- t(M)
   dimnames(M) <- dimnames(H); M <- 100 * M / rowSums(M); se <- h$study_edges; se$share <- pmax(se$w, 0) / stats::ave(pmax(se$w, 0), se$edge, FUN = sum)
@@ -484,7 +493,7 @@ print.om_contrib <- function(x, ...) { cat(sprintf("Contribution matrix (%%), %s
 #' head(nma_leave_one_out(nma(nd)))
 #' @export
 nma_leave_one_out <- function(fit) {
-  if (!inherits(fit, "om_nma")) .stopf("'fit' must come from nma().")
+  .need_obj(fit, "om_nma")
   nd <- fit$nd; out <- list(); skip <- character()
   for (s in names(nd$studies)) {
     x <- .keep_studies(nd, setdiff(names(nd$studies), s))
@@ -515,7 +524,7 @@ nma_leave_one_out <- function(fit) {
 #' nma_components(nd, inactive = "Placebo")
 #' @export
 nma_components <- function(nd, inactive = nd$ref, sep = "+", method = "REML", level = 0.95) {
-  method <- match.arg(toupper(method), c("REML", "DL", "ML", "PM", "FE"))
+  .need_obj(nd, "om_nd", "nd"); .need_level(level); method <- match.arg(toupper(method), c("REML", "DL", "ML", "PM", "FE"))
   cs <- lapply(strsplit(nd$trts, sep, fixed = TRUE), trimws); comp <- setdiff(unique(unlist(cs)), inactive)
   C <- t(vapply(cs, function(z) as.numeric(comp %in% z), numeric(length(comp)))); if (length(comp) == 1) C <- t(C)
   dimnames(C) <- list(nd$trts, comp)

@@ -18,7 +18,7 @@ omnimeta needs R 4.1 or later. It contains no compiled code, so Rtools is not re
 
 ```r
 install.packages("ggplot2")
-install.packages("https://elflini.github.io/omnimeta/downloads/omnimeta_0.1.2.zip",
+install.packages("https://elflini.github.io/omnimeta/downloads/omnimeta_0.1.3.zip",
                  repos = NULL, type = "win.binary")
 ```
 
@@ -28,7 +28,7 @@ If you downloaded the .zip file, do not unzip it. Run `install.packages(file.cho
 
 ```r
 install.packages("ggplot2")
-install.packages("https://elflini.github.io/omnimeta/downloads/omnimeta_0.1.2.tar.gz",
+install.packages("https://elflini.github.io/omnimeta/downloads/omnimeta_0.1.3.tar.gz",
                  repos = NULL, type = "source")
 ```
 
@@ -78,13 +78,14 @@ om_report(net, "report.html")
 
 | Document | Language |
 | --- | --- |
+| [**Function manual**: all functions on one page, with search, examples and output](https://elflini.github.io/omnimeta/manual/omnimeta-functions.html) | Korean |
 | [Pairwise meta-analysis manual](https://elflini.github.io/omnimeta/manual/omnimeta-ma.html) | Korean |
 | [Network meta-analysis manual](https://elflini.github.io/omnimeta/manual/omnimeta-nma.html) | Korean |
 | [Quick guide](https://elflini.github.io/omnimeta/manual/omnimeta.html) | Korean |
 | Example reports, meta-analysis: [frequentist](https://elflini.github.io/omnimeta/examples/meta-analysis.html), [Bayesian](https://elflini.github.io/omnimeta/examples/meta-analysis-bayesian.html) | English |
 | Example reports, network meta-analysis: [frequentist](https://elflini.github.io/omnimeta/examples/network.html), [Bayesian](https://elflini.github.io/omnimeta/examples/network-bayesian.html) | English |
 
-The manuals are also available in R as `vignette("omnimeta-ma")`, `vignette("omnimeta-nma")` and `vignette("omnimeta")`.
+In R, `om_manual()` opens the function manual without an internet connection. The other manuals are available as `vignette("omnimeta-ma")`, `vignette("omnimeta-nma")` and `vignette("omnimeta")`.
 
 ## Supported outcomes
 

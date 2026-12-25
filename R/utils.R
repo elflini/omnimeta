@@ -5,6 +5,29 @@
 .stopf <- function(...) stop(sprintf(...), call. = FALSE)
 .warnf <- function(...) warning(sprintf(...), call. = FALSE)
 
+# Which function returns an object of each class; used to say what was expected and what was given.
+.makers <- c(om_es = "es_calc()", om_nd = "nma_data() or nma_data_contrast()", om_ma = "ma()", om_bma = "ma_bayes()",
+  om_nma = "nma()", om_bnma = "nma_bayes()", om_bume = "nma_bayes(type = \"ume\")", om_cnma = "nma_components()", om_dta = "ma_dta()",
+  om_loo = "leave_one_out()", om_cum = "cumulative()", om_infl = "influence_ma()", om_gosh = "gosh_ma()", om_trimfill = "trim_fill()",
+  om_selmodel = "selection_model()", om_incons = "nma_inconsistency()", om_split = "node_split()", om_loops = "loop_inconsistency()",
+  om_contrib = "contributions()", om_nma_loo = "nma_leave_one_out()", om_models = "compare_models()", om_bf = "bayes_factors()",
+  om_prior = "tau_prior() or turner_prior()")
+
+.need_obj <- function(x, cls, arg = "fit") {
+  if (inherits(x, cls)) return(invisible(TRUE))
+  got <- intersect(class(x), names(.makers))
+  .stopf("'%s' must come from %s%s.", arg, paste(.makers[cls], collapse = " or "),
+    if (length(got)) paste0(", not from ", .makers[[got[1]]]) else if (is.data.frame(x)) ", not a plain data frame" else "")
+}
+
+.need_level <- function(x, arg = "level") if (!is.numeric(x) || length(x) != 1 || is.na(x) || x <= 0 || x >= 1) .stopf("'%s' must be a number between 0 and 1, e.g. 0.95.", arg)
+.need_risk <- function(x, arg = "p0") if (!is.numeric(x) || any(x < 0 | x > 1, na.rm = TRUE)) .stopf("'%s' must be a risk between 0 and 1.", arg)
+.need_prior <- function(x, arg = "prior_tau") if (!is.null(x)) .need_obj(x, "om_prior", arg)
+.model_arg <- function(model) {
+  m <- if (is.character(model) && length(model) == 1) pmatch(model, c("random", "common")) else NA
+  if (is.na(m)) .stopf("'model' must be \"random\" or \"common\"."); c("random", "common")[m]
+}
+
 # Evaluate a captured argument first inside `data`, then in the calling frame.
 .pick <- function(expr, data, env) {
   if (is.null(expr) || identical(expr, quote(expr = ))) return(NULL)

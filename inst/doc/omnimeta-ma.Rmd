@@ -373,7 +373,7 @@ all_plots(fit, folder = "figures", device = "png")  # 그림을 폴더에 한꺼
 
 ## 방법 기재 예문
 
-> We pooled log risk ratios with a random-effects model. The between-study variance was estimated by restricted maximum likelihood, and confidence intervals used the Hartung-Knapp method. We report 95% prediction intervals, I² and tau². Small-study effects were examined with a contour-enhanced funnel plot and Egger's test. Analyses used the R package omnimeta (version 0.1.2).
+> We pooled log risk ratios with a random-effects model. The between-study variance was estimated by restricted maximum likelihood, and confidence intervals used the Hartung-Knapp method. We report 95% prediction intervals, I² and tau². Small-study effects were examined with a contour-enhanced funnel plot and Egger's test. Analyses used the R package omnimeta (version 0.1.3).
 
 ## 결과 기재 예문
 

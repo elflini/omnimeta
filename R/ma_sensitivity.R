@@ -1,6 +1,6 @@
 # Sensitivity analyses, small-study effects and influence -------------------------
 
-.need_ma <- function(fit) if (!inherits(fit, "om_ma")) .stopf("'fit' must come from ma().")
+.need_ma <- function(fit) .need_obj(fit, "om_ma")
 .plain_only <- function(fit) if (!is.null(fit$mods)) .stopf("This function needs a fit without moderators.")
 
 .refit <- function(fit, es) {

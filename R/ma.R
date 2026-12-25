@@ -193,7 +193,7 @@ ma <- function(es, method = "REML", ci = c("HK", "z"), hk_adhoc = FALSE,
                pooling = c("IV", "MH", "Peto", "GLMM"), mods = NULL, subgroup = NULL,
                tau_common = FALSE, level = 0.95, pred_df = c("k-1", "k-2"),
                labels = c("Experimental", "Control"), better = c("lower", "higher")) {
-  if (!inherits(es, "om_es")) .stopf("'es' must come from es_calc().")
+  .need_obj(es, "om_es", "es"); .need_level(level)
   ci <- match.arg(ci); pooling <- match.arg(pooling); pred_df <- match.arg(pred_df); better <- match.arg(better)
   method <- match.arg(toupper(method), .tau2_methods)
   if (!is.null(mods) && !is.null(subgroup)) .stopf("Use either 'mods' or 'subgroup', not both.")
